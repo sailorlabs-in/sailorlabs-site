@@ -17,19 +17,20 @@ Together, they form the **Digital Ocean Laboratory**—a spatial WebGL world whe
                                   
                    ⭐ North Star (Vision / Open Craft)
                                   
-       ┌─────────────────────────────────────────────────────────────┐
-       │                                                             │
-       │                   🛶 PAPER BOAT (The User)                  │
-       │                                                             │
-       │       ~~~~~~~~~~~~~   ~~~~~~~~~~~~~   ~~~~~~~~~~~~~         │
-       │     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~       │
-       │                                                             │
-       │     [ 🔬 DOCK A ]          [ ⚡ DOCK B ]        [ 🌐 DOCK C ]  │
-       │      RelayFlow             SailorScaler          BlogForge  │
-       │                                                             │
-       │  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~   │
-       │               🌊 THE OCEAN OF DATA & CREATIVITY              │
-       └─────────────────────────────────────────────────────────────┘
+       ┌─────────────────────────────────────────────────────────────────┐
+       │                                                                 │
+       │                   🛶 PAPER BOAT (The User)                      │
+       │                                                                 │
+       │       ~~~~~~~~~~~~~   ~~~~~~~~~~~~~   ~~~~~~~~~~~~~             │
+       │     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~          │
+       │                                                                 │
+       │     [ 🔬 DOCK A ]          [⚡ DOCK B ]        [ 🌐 DOCK C ]   │
+       │                                                                 │
+       │      RelayFlow             SailorScaler          BlogForge      │
+       │                                                                 │
+       │  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~       │
+       │               🌊 THE OCEAN OF DATA & CREATIVITY                 │
+       └─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -49,20 +50,20 @@ As the user scrolls down `sailorlabs.in`, the paper boat embarks on an expeditio
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ ZONE 1: THE HARBOR OF INCEPTION (Surface / 0–100vh)                      │
+│ ZONE 1: THE HARBOR OF INCEPTION (Surface / 0–100vh)                     │
 │ - Atmosphere: Quiet midnight ocean, gentle ripples, bioluminescent moon │
 │ - Content: Hero statement, dynamic mouse wave interaction, boat physics │
 ├─────────────────────────────────────────────────────────────────────────┤
-│ ZONE 2: THE CURRENT OF LOGIC (Mid-Surface / 100–250vh)                   │
+│ ZONE 2: THE CURRENT OF LOGIC (Mid-Surface / 100–250vh)                  │
 │ - Atmosphere: Data currents glowing below the surface, crisp typography │
 │ - Content: SailorLabs manifesto, the anti-slop philosophy, the builders │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ ZONE 3: THE FLOATING RESEARCH ATOLLS (The Lab / 250–450vh)              │
 │ - Atmosphere: 3D floating lab stations, interactive energy fields       │
 │ - Content: Flagship tools (RelayFlow, SailorScaler, BlogForge)          │
-│   Each tool is an interactive dock the paper boat can moor at.         │
+│   Each tool is an interactive dock the paper boat can moor at.          │
 ├─────────────────────────────────────────────────────────────────────────┤
-│ ZONE 4: THE EXPERIMENTAL ABYSS (Deep Sea / 450–600vh)                    │
+│ ZONE 4: THE EXPERIMENTAL ABYSS (Deep Sea / 450–600vh)                   │
 │ - Atmosphere: Deep bioluminescence, floating code runes, particle field │
 │ - Content: Micro-experiments, shader sandbox, npm packages, web demos   │
 ├─────────────────────────────────────────────────────────────────────────┤

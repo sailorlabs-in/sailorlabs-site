@@ -64,7 +64,7 @@
 ┌─────────────────────────────────────────────────────────────────┐
 │  [ Generic "AI Synergy" Purple Gradient Bento Grid ]            │
 │  - Floating unoptimized 50MB 3D donut or chrome sphere          │
-│  - "Boost your 10x workflow with AI-powered enterprise ROI"    │
+│  - "Boost your 10x workflow with AI-powered enterprise ROI"     │
 │  - 3 popup modals: "Subscribe to newsletter!", "Book a Demo!"   │
 │  - 12 FPS jittery scrolling on mobile devices                   │
 └─────────────────────────────────────────────────────────────────┘

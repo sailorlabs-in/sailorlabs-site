@@ -57,7 +57,7 @@
              ├────────────────────────────────────────────────────────┤
              │  1. ZERO PAYWALLS FOR CORE TOOLS                       │
              │  2. ZERO DARK PATTERNS & ZERO TELEMETRY SPAM           │
-             │  3. 100% HIGH CRAFT & PERFORMANCE OBSESSION           │
+             │  3. 100% HIGH CRAFT & PERFORMANCE OBSESSION            │
              │  4. OPEN-SOURCE & COMMITTED TO DEVELOPER EMPOWERMENT   │
              └────────────────────────────────────────────────────────┘
 ```
