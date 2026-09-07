@@ -9,69 +9,58 @@ uniform float uMouseStrength;
 varying vec3 vWorldPosition;
 varying vec3 vNormal;
 varying vec3 vViewVector;
+varying float vMouseDecay;
+varying float vMousePhase;
 
-void evaluateGerstnerWave(
-    vec2 dir, float A, float S, float L, float time,
-    vec2 xz, inout vec3 disp, inout vec3 tangent, inout vec3 binormal
+void evaluateWaveOctave(
+    float amp, float kx, float kz, float omega, float time,
+    vec2 xz, inout float height, inout float slopeX, inout float slopeZ
 ) {
-    float k = 2.0 * 3.14159265359 / L;
-    float c = sqrt(9.8 / k);
-    vec2 d = normalize(dir);
-    float f = k * (dot(d, xz) - c * time);
-    float cosF = cos(f);
-    float sinF = sin(f);
-    float q = S / (k * A * 2.0);
+    float phase = kx * xz.x + kz * xz.y - omega * time;
+    float s = sin(phase);
+    float c = cos(phase);
 
-    disp.x += q * A * d.x * cosF;
-    disp.z += q * A * d.y * cosF;
-    disp.y += A * sinF;
-
-    tangent += vec3(
-        -d.x * d.x * (S * sinF),
-        d.x * (S * cosF),
-        -d.x * d.y * (S * sinF)
-    );
-    binormal += vec3(
-        -d.x * d.y * (S * sinF),
-        d.y * (S * cosF),
-        -d.y * d.y * (S * sinF)
-    );
+    height += amp * s;
+    slopeX += amp * kx * c;
+    slopeZ += amp * kz * c;
 }
 
 void main() {
     vec4 worldPosition = modelMatrix * vec4(position, 1.0);
     vec2 xz = worldPosition.xz;
 
-    vec3 displacement = vec3(0.0);
-    vec3 tangent = vec3(1.0, 0.0, 0.0);
-    vec3 binormal = vec3(0.0, 0.0, 1.0);
+    float height = 0.0;
+    float slopeX = 0.0;
+    float slopeZ = 0.0;
 
-    // Layer 1: Low-frequency, high-amplitude oceanic swell
-    evaluateGerstnerWave(vec2(1.0, 0.3), 0.65, 0.45, 18.0, uTime * 0.8, xz, displacement, tangent, binormal);
-
-    // Layer 2: High-frequency surface chop / ripples
-    evaluateGerstnerWave(vec2(-0.4, 0.8), 0.18, 0.25, 4.5, uTime * 1.4, xz, displacement, tangent, binormal);
+    // 4 Analytical Wave Components matching PaperBoat.tsx physics
+    evaluateWaveOctave(0.35,  0.15,  0.12, 1.4, uTime, xz, height, slopeX, slopeZ);
+    evaluateWaveOctave(0.18, -0.22,  0.18, 2.1, uTime, xz, height, slopeX, slopeZ);
+    evaluateWaveOctave(0.08,  0.35, -0.28, 3.2, uTime, xz, height, slopeX, slopeZ);
+    evaluateWaveOctave(0.04, -0.50,  0.45, 4.8, uTime, xz, height, slopeX, slopeZ);
 
     // Dynamic mouse wake with exponential distance falloff
     float mouseDist = length(xz - uMouseWave);
-    float mouseDecay = exp(-mouseDist * 0.45) * uMouseStrength;
-    float mouseRipple = sin(mouseDist * 3.5 - uTime * 6.0) * mouseDecay * 0.4;
-    
-    displacement.y += mouseRipple;
-    
-    // Approximate slope derivation for mouse disturbance
-    vec2 mouseGrad = normalize(xz - uMouseWave + 1e-4) * (3.5 * cos(mouseDist * 3.5 - uTime * 6.0) * mouseDecay);
-    tangent.y += mouseGrad.x;
-    binormal.y += mouseGrad.y;
+    float mouseDecay = exp(-mouseDist * 0.38) * uMouseStrength;
+    float mousePhase = mouseDist * 3.2 - uTime * 6.8;
+    float mouseRipple = sin(mousePhase) * mouseDecay * 0.5;
 
-    // Displaced world coordinate
-    worldPosition.xyz += displacement;
+    height += mouseRipple;
 
-    // Derived surface normal transformed by normalMatrix
-    vec3 calculatedNormal = normalize(cross(binormal, tangent));
+    vec2 mouseDir = (mouseDist > 1e-4) ? ((xz - uMouseWave) / mouseDist) : vec2(0.0);
+    float mouseSlope = (3.2 * cos(mousePhase) - 0.38 * sin(mousePhase)) * mouseDecay * 0.5;
+    slopeX += mouseDir.x * mouseSlope;
+    slopeZ += mouseDir.y * mouseSlope;
+
+    worldPosition.y += height;
+
+    // Construct analytical surface normal: N = normalize(vec3(-slopeX, 1.0, -slopeZ))
+    vec3 calculatedNormal = normalize(vec3(-slopeX, 1.0, -slopeZ));
     vNormal = normalize(normalMatrix * calculatedNormal);
     vWorldPosition = worldPosition.xyz;
     vViewVector = cameraPosition - worldPosition.xyz;
+    vMouseDecay = mouseDecay;
+    vMousePhase = mousePhase;
 
     gl_Position = projectionMatrix * viewMatrix * worldPosition;
 }
@@ -80,14 +69,18 @@ void main() {
 export const oceanFragmentShader = `
 uniform vec3 uLightDirection;
 uniform vec3 uLightColor;
+uniform float uMouseStrength;
 
 varying vec3 vWorldPosition;
 varying vec3 vNormal;
 varying vec3 vViewVector;
+varying float vMouseDecay;
+varying float vMousePhase;
 
 const vec3 C_ABYSS   = vec3(0.01176, 0.02745, 0.07059); // #030712
 const vec3 C_SURFACE = vec3(0.03922, 0.09804, 0.18431); // #0A192F
 const vec3 C_CYAN    = vec3(0.39216, 1.00000, 0.85490); // #64FFDA
+const vec3 C_GRID    = vec3(0.12, 0.35, 0.40);
 
 void main() {
     vec3 N = normalize(vNormal);
@@ -96,21 +89,31 @@ void main() {
     vec3 H = normalize(L + V);
 
     float NdotV = max(dot(N, V), 0.0);
-    float F0 = 0.02;
-    float fresnel = F0 + (1.0 - F0) * pow(1.0 - NdotV, 4.0);
+    float F0 = 0.03;
+    float fresnel = F0 + (1.0 - F0) * pow(1.0 - NdotV, 3.8);
 
-    vec3 waterColor = mix(C_ABYSS, C_SURFACE, smoothstep(0.0, 0.5, fresnel));
-    waterColor = mix(waterColor, C_CYAN, smoothstep(0.5, 1.0, fresnel));
+    vec3 waterColor = mix(C_ABYSS, C_SURFACE, smoothstep(0.0, 0.45, fresnel));
+    waterColor = mix(waterColor, C_CYAN * 0.85, smoothstep(0.55, 1.0, fresnel));
 
+    // Specular Moonlight Highlight
     float NdotH = max(dot(N, H), 0.0);
-    float specPower = 128.0;
-    float specularIntensity = pow(NdotH, specPower);
-    vec3 specular = uLightColor * specularIntensity * 1.5;
+    float specularIntensity = pow(NdotH, 96.0);
+    vec3 specular = uLightColor * specularIntensity * 1.8;
 
-    float crestGlow = smoothstep(0.2, 0.8, N.y) * 0.05;
-    vec3 finalColor = waterColor + specular + (C_CYAN * crestGlow);
+    // Crest Glow
+    float crestGlow = smoothstep(0.4, 0.9, N.y) * 0.06;
 
-    gl_FragColor = vec4(finalColor, 0.96);
+    // Bioluminescent Mouse Ripple Ring & Laboratory Grid Illumination
+    float rippleGlow = smoothstep(0.05, 0.35, vMouseDecay) * (0.5 + 0.5 * sin(vMousePhase)) * uMouseStrength;
+    
+    // Subtle underwater coordinate grid revealed by ripples
+    vec2 gridCoord = abs(fract(vWorldPosition.xz * 0.4) - 0.5);
+    float gridLine = smoothstep(0.46, 0.49, max(gridCoord.x, gridCoord.y));
+    vec3 gridIllumination = C_CYAN * gridLine * vMouseDecay * 0.35;
+
+    vec3 finalColor = waterColor + specular + (C_CYAN * (crestGlow + rippleGlow * 0.75)) + gridIllumination;
+
+    gl_FragColor = vec4(finalColor, 0.97);
 }
 `;
 

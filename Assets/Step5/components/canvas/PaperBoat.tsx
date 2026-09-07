@@ -3,16 +3,89 @@
 import React, { useMemo, useRef, useEffect } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { sampleGerstnerWave } from '../../hooks/useBuoyancy';
+
+// ---------------------------------------------------------------------------
+// TYPES & WAVE DEFINITIONS (CLAUDE ZERO-ALLOCATION SPECIFICATION)
+// ---------------------------------------------------------------------------
+
+export interface WaveComponent {
+  amplitude: number; // Peak amplitude in world units
+  kx: number;        // Spatial frequency x (2pi / wavelength_x)
+  kz: number;        // Spatial frequency z (2pi / wavelength_z)
+  omega: number;     // Angular frequency (rad/s)
+}
+
+export interface BoatTelemetry {
+  heading: number; // Degrees 0-360
+  speed: number;   // Knots
+  x: number;
+  z: number;
+  pitch: number;
+  roll: number;
+}
 
 export interface PaperBoatProps {
   initialPosition?: [number, number, number];
   scale?: number;
+  turnSpeed?: number;
+  chaseSpeed?: number;
+  stopDistance?: number;
   normalMapUrl?: string;
-  enableBuoyancy?: boolean;
-  driftSpeed?: number;
-  interactiveSteering?: boolean;
+  onTelemetryUpdate?: (telemetry: BoatTelemetry) => void;
 }
+
+export const OCEAN_WAVES: readonly WaveComponent[] = [
+  { amplitude: 0.35, kx: 0.15, kz: 0.12, omega: 1.4 },
+  { amplitude: 0.18, kx: -0.22, kz: 0.18, omega: 2.1 },
+  { amplitude: 0.08, kx: 0.35, kz: -0.28, omega: 3.2 },
+  { amplitude: 0.04, kx: -0.50, kz: 0.45, omega: 4.8 },
+] as const;
+
+// ---------------------------------------------------------------------------
+// ZERO-ALLOCATION WAVE SAMPLING
+// ---------------------------------------------------------------------------
+
+/**
+ * Calculates wave height and spatial partial derivatives at (x, z, t).
+ * Writes directly to out-parameters to guarantee zero GC pressure.
+ */
+export function evaluateOceanWave(
+  x: number,
+  z: number,
+  time: number,
+  waves: readonly WaveComponent[],
+  out: { height: number; slopeX: number; slopeZ: number }
+): void {
+  let height = 0;
+  let slopeX = 0;
+  let slopeZ = 0;
+
+  for (let i = 0; i < waves.length; i++) {
+    const w = waves[i];
+    const phase = w.kx * x + w.kz * z - w.omega * time;
+    const sinP = Math.sin(phase);
+    const cosP = Math.cos(phase);
+
+    height += w.amplitude * sinP;
+    slopeX += w.amplitude * w.kx * cosP;
+    slopeZ += w.amplitude * w.kz * cosP;
+  }
+
+  out.height = height;
+  out.slopeX = slopeX;
+  out.slopeZ = slopeZ;
+}
+
+/**
+ * Normalizes an angle difference to [-PI, PI] to prevent 360-degree spin flipping.
+ */
+function normalizeAngle(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+// ---------------------------------------------------------------------------
+// PROCEDURAL ORIGAMI BOAT GEOMETRY
+// ---------------------------------------------------------------------------
 
 /**
  * Procedural low-poly origami paper boat geometry.
@@ -122,28 +195,39 @@ function createOrigamiBoatGeometry(): THREE.BufferGeometry {
   return flatGeom;
 }
 
-/**
- * PaperBoat - 3D Origami Paper Boat with real-time buoyancy and physics.
- * Evaluates the analytical GPU wave displacement function to bob, pitch,
- * and roll in mathematical synchrony with visible water waves.
- */
+// ---------------------------------------------------------------------------
+// PAPER BOAT COMPONENT WITH R3F PHYSICS LOOP
+// ---------------------------------------------------------------------------
+
 export const PaperBoat: React.FC<PaperBoatProps> = ({
   initialPosition = [0, 0, 0],
   scale = 1.0,
+  turnSpeed = 4.5,
+  chaseSpeed = 2.8,
+  stopDistance = 0.6,
   normalMapUrl = '/textures/paper_normal.png',
-  enableBuoyancy = true,
-  driftSpeed = 0.3,
-  interactiveSteering = true,
+  onTelemetryUpdate,
 }) => {
   const groupRef = useRef<THREE.Group>(null!);
   const meshRef = useRef<THREE.Mesh>(null!);
-  const normalMapRef = useRef<THREE.Texture | null>(null);
-
-  // Generate procedural origami geometry once
   const geometry = useMemo(() => createOrigamiBoatGeometry(), []);
 
-  // Load subtle parchment paper normal texture if available
+  // Zero-allocation scratch structures retained across frames
+  const scratch = useMemo(() => ({
+    ray: new THREE.Ray(),
+    cursorTarget: new THREE.Vector3(initialPosition[0], 0, initialPosition[2]),
+    waveOutput: { height: 0, slopeX: 0, slopeZ: 0 },
+    currentEuler: new THREE.Euler(0, 0, 0, 'YXZ'),
+    targetQuat: new THREE.Quaternion(),
+    currentYaw: 0,
+    currentSpeed: 0,
+    hasTarget: false,
+    lastTelemetryEmit: 0,
+  }), [initialPosition]);
+
+  // Load parchment texture if present
   useEffect(() => {
+    if (typeof window === 'undefined') return;
     const loader = new THREE.TextureLoader();
     loader.load(
       normalMapUrl,
@@ -151,87 +235,119 @@ export const PaperBoat: React.FC<PaperBoatProps> = ({
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
         tex.repeat.set(2, 4);
-        normalMapRef.current = tex;
         if (meshRef.current) {
           const mat = meshRef.current.material as THREE.MeshStandardMaterial;
           mat.normalMap = tex;
-          mat.normalScale.set(0.4, 0.4);
+          mat.normalScale.set(0.35, 0.35);
           mat.needsUpdate = true;
         }
       },
       undefined,
       () => {
-        // Fallback gracefully without normal map
+        // Fallback gracefully
       }
     );
   }, [normalMapUrl]);
 
-  // Orientation targets for smooth interpolation
-  const currentPos = useRef(new THREE.Vector3(...initialPosition));
-  const currentRot = useRef(new THREE.Euler(0, 0, 0));
-  const targetQuat = useRef(new THREE.Quaternion());
-
   useFrame((state, delta) => {
-    if (!groupRef.current || !enableBuoyancy) return;
+    const boat = groupRef.current;
+    if (!boat) return;
 
-    const t = state.clock.getElapsedTime();
+    const { pointer, camera, clock } = state;
+    const { ray, cursorTarget, waveOutput, currentEuler } = scratch;
 
-    // Gentle orbital drift around harbor center
-    const driftAngle = t * 0.08 * driftSpeed;
-    const targetX = initialPosition[0] + Math.sin(driftAngle) * 3.5;
-    const targetZ = initialPosition[2] + Math.cos(driftAngle) * 2.0;
+    // Clamp delta to protect against tab switches
+    const dt = Math.min(delta, 0.1);
+    const time = clock.getElapsedTime();
 
-    currentPos.current.x = THREE.MathUtils.lerp(
-      currentPos.current.x,
-      targetX,
-      delta * 1.5
-    );
-    currentPos.current.z = THREE.MathUtils.lerp(
-      currentPos.current.z,
-      targetZ,
-      delta * 1.5
-    );
+    // 1. Normalized Raycasting onto Plane y = 0 without THREE.Raycaster allocation
+    ray.origin.setFromMatrixPosition(camera.matrixWorld);
+    ray.direction
+      .set(pointer.x, pointer.y, 0.5)
+      .unproject(camera)
+      .sub(ray.origin)
+      .normalize();
 
-    // Sample ocean wave height and normal at boat world coordinates
-    const wave = sampleGerstnerWave(
-      currentPos.current.x,
-      currentPos.current.z,
-      t
-    );
-
-    // Real-time buoyancy height (+ 0.12 water displacement offset)
-    const targetY = wave.displacement.y + 0.12;
-    currentPos.current.y = THREE.MathUtils.lerp(
-      currentPos.current.y,
-      targetY,
-      delta * 8.0
-    );
-
-    groupRef.current.position.copy(currentPos.current);
-
-    // Compute boat orientation from ocean surface normal
-    // Pitch: rotation around X axis (pointing bow up/down)
-    // Roll: rotation around Z axis (rocking port/starboard)
-    // Yaw: heading angle aligned with travel trajectory + wave flow
-    const normal = wave.normal;
-    const pitch = -Math.atan2(normal.z, normal.y) * 0.85;
-    const roll = Math.atan2(normal.x, normal.y) * 0.85;
-
-    // Steering yaw: face heading trajectory
-    let yaw = driftAngle + Math.PI / 2;
-    if (interactiveSteering) {
-      // Subtle cursor tracking in yaw
-      const mouseX = state.pointer.x;
-      yaw += mouseX * 0.25;
+    // Direct intersection test against ocean plane y = 0
+    if (Math.abs(ray.direction.y) > 1e-6) {
+      const t = -ray.origin.y / ray.direction.y;
+      if (t >= 0) {
+        cursorTarget.copy(ray.origin).addScaledVector(ray.direction, t);
+        // Constrain target within harbor bounds
+        cursorTarget.x = THREE.MathUtils.clamp(cursorTarget.x, -25, 25);
+        cursorTarget.z = THREE.MathUtils.clamp(cursorTarget.z, -25, 25);
+        scratch.hasTarget = true;
+      }
     }
 
-    // Gentle secondary rocking bob
-    const subtleBob = Math.sin(t * 2.2) * 0.03;
+    // 2. Translational Movement (Boat chases cursor wake)
+    const dx = cursorTarget.x - boat.position.x;
+    const dz = cursorTarget.z - boat.position.z;
+    const distToTarget = Math.hypot(dx, dz);
 
-    // Smoothly slerp orientation to eliminate jitter
-    const euler = new THREE.Euler(pitch + subtleBob, yaw, roll, 'YXZ');
-    targetQuat.current.setFromEuler(euler);
-    groupRef.current.quaternion.slerp(targetQuat.current, delta * 5.0);
+    let instantSpeed = 0;
+    if (distToTarget > stopDistance && scratch.hasTarget) {
+      const step = Math.min(chaseSpeed * dt, distToTarget);
+      boat.position.x += (dx / distToTarget) * step;
+      boat.position.z += (dz / distToTarget) * step;
+      instantSpeed = step / dt;
+
+      // 3. Target Yaw towards movement direction (bow points along +Z)
+      const targetYaw = Math.atan2(dx, dz);
+      const yawDifference = normalizeAngle(targetYaw - scratch.currentYaw);
+
+      // Frame-rate independent exponential smoothing
+      const yawLerpFactor = 1.0 - Math.exp(-turnSpeed * dt);
+      scratch.currentYaw += yawDifference * yawLerpFactor;
+      scratch.currentYaw = normalizeAngle(scratch.currentYaw);
+    } else {
+      // Idle wave swaying
+      const idleYaw = Math.sin(time * 0.4) * 0.08;
+      scratch.currentYaw = THREE.MathUtils.lerp(
+        scratch.currentYaw,
+        scratch.currentYaw + idleYaw,
+        dt * 0.5
+      );
+    }
+
+    // Smooth speed gauge
+    scratch.currentSpeed = THREE.MathUtils.lerp(
+      scratch.currentSpeed,
+      instantSpeed,
+      dt * 4.0
+    );
+
+    // 4. Wave Elevation and Slope Sampling
+    evaluateOceanWave(boat.position.x, boat.position.z, time, OCEAN_WAVES, waveOutput);
+
+    // Exact wave displacement along Y with slight buoyant hull flotation offset
+    const flotationOffset = 0.08;
+    boat.position.y = waveOutput.height + flotationOffset;
+
+    // 5. Pitch & Roll alignment from analytical surface slopes
+    // Pitch corresponds to forward tilt (Z gradient), Roll to sideways tilt (X gradient)
+    const targetPitch = Math.atan(waveOutput.slopeZ);
+    const targetRoll = Math.atan(-waveOutput.slopeX);
+
+    // Compose Euler angles using 'YXZ' order to decouple yaw heading from pitch/roll
+    currentEuler.set(targetPitch, scratch.currentYaw, targetRoll, 'YXZ');
+    boat.quaternion.setFromEuler(currentEuler);
+
+    // 6. Telemetry emission (throttled to ~10Hz for smooth HUD updates)
+    if (onTelemetryUpdate && time - scratch.lastTelemetryEmit >= 0.08) {
+      scratch.lastTelemetryEmit = time;
+      let headingDeg = Math.round((scratch.currentYaw * 180) / Math.PI);
+      if (headingDeg < 0) headingDeg += 360;
+
+      onTelemetryUpdate({
+        heading: headingDeg,
+        speed: Number((scratch.currentSpeed * 0.55).toFixed(1)),
+        x: Number(boat.position.x.toFixed(1)),
+        z: Number(boat.position.z.toFixed(1)),
+        pitch: Number((targetPitch * (180 / Math.PI)).toFixed(1)),
+        roll: Number((targetRoll * (180 / Math.PI)).toFixed(1)),
+      });
+    }
   });
 
   return (
@@ -243,9 +359,9 @@ export const PaperBoat: React.FC<PaperBoatProps> = ({
         receiveShadow
       >
         <meshStandardMaterial
-          color="#F4F0EA"
-          roughness={0.88}
-          metalness={0.0}
+          color="#FAF8F5"
+          roughness={0.78}
+          metalness={0.02}
           flatShading={true}
           side={THREE.DoubleSide}
         />

@@ -4,7 +4,7 @@ import React, { Suspense, useState, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OceanSurface } from './OceanSurface';
-import { PaperBoat } from './PaperBoat';
+import { PaperBoat, BoatTelemetry } from './PaperBoat';
 import { OceanParticles } from './OceanParticles';
 
 export interface SceneContainerProps {
@@ -12,6 +12,8 @@ export interface SceneContainerProps {
   className?: string;
   boatPosition?: [number, number, number];
   particleCount?: number;
+  ripplePulseTrigger?: number;
+  onVesselTelemetry?: (telemetry: BoatTelemetry) => void;
 }
 
 /**
@@ -89,16 +91,18 @@ function OceanLightingRig() {
  * Guaranteed budget: < 25 draw calls (actual ~4 calls) and 60 FPS.
  */
 export const SceneContainer: React.FC<SceneContainerProps> = ({
-  showTelemetry = true,
+  showTelemetry = false,
   className = '',
   boatPosition = [0, 0, 0],
   particleCount = 250,
+  ripplePulseTrigger = 0,
+  onVesselTelemetry,
 }) => {
   const [telemetry, setTelemetry] = useState({ calls: 4, tris: 21036, fps: 60 });
 
   return (
     <div
-      className={`relative w-full h-full min-h-[500px] overflow-hidden bg-abyss ${className}`}
+      className={`relative w-full h-full overflow-hidden bg-abyss ${className}`}
       id="sailorlabs-webgl-viewport"
     >
       <Canvas
@@ -119,14 +123,22 @@ export const SceneContainer: React.FC<SceneContainerProps> = ({
       >
         <Suspense fallback={null}>
           <OceanLightingRig />
-          <OceanSurface size={160} segments={100} />
-          <PaperBoat initialPosition={boatPosition} scale={1.1} />
+          <OceanSurface
+            size={180}
+            segments={110}
+            ripplePulseTrigger={ripplePulseTrigger}
+          />
+          <PaperBoat
+            initialPosition={boatPosition}
+            scale={1.15}
+            onTelemetryUpdate={onVesselTelemetry}
+          />
           <OceanParticles count={particleCount} />
           <TelemetryTracker onUpdate={setTelemetry} />
         </Suspense>
       </Canvas>
 
-      {/* Telemetry HUD Overlay */}
+      {/* Optional Debug Telemetry HUD Overlay */}
       {showTelemetry && (
         <div
           id="webgl-telemetry-hud"

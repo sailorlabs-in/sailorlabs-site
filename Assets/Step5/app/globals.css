@@ -49,3 +49,12 @@ button { font: inherit; }
   outline: 1px solid var(--sl-color-border-medium);
   outline-offset: 2px;
 }
+
+@keyframes travel {
+  from {
+    stroke-dashoffset: 64;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

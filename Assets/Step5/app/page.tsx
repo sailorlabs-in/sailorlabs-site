@@ -1,335 +1,303 @@
-'use client'
+'use client';
 
-import { useState } from 'react'
-import dynamic from 'next/dynamic'
-import { Check, Copy, Crosshair, Eye, Layers3, Radio, Ruler, Terminal, Waves } from 'lucide-react'
+import React, { useState } from 'react';
+import { HeroSection } from '@/components/sections/HeroSection';
+import { ProductsSection } from '@/components/sections/ProductsSection';
+import { PackagesSection } from '@/components/sections/PackagesSection';
+import {
+  Terminal,
+  Copy,
+  Check,
+  ExternalLink,
+  Layers,
+  ArrowRight,
+  Code2,
+  Cpu,
+  Boxes,
+  Sliders,
+  ChevronDown,
+} from 'lucide-react';
 
-const SceneContainer = dynamic(
-  () => import('@/components/canvas/SceneContainer').then((m) => m.SceneContainer),
+interface FleetProject {
+  id: string;
+  name: string;
+  package: string;
+  description: string;
+  stars: string;
+  version: string;
+  tags: string[];
+  features: string[];
+}
+
+const FLEET_PROJECTS: FleetProject[] = [
   {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-[540px] w-full items-center justify-center font-mono sl-text-xs text-cyan">
-        Initializing WebGL 3D Pipeline...
-      </div>
-    ),
-  }
-)
+    id: 'relayflow',
+    name: 'RelayFlow',
+    package: '@sailorlabs/relayflow',
+    description:
+      'Zero-dependency micro-event orchestration and state streaming for distributed TypeScript workflows.',
+    stars: '1.4k',
+    version: 'v1.2.0',
+    tags: ['0-DEPENDENCY', 'EVENT-BUS', 'STREAMING'],
+    features: ['Sub-microsecond dispatch', 'Deterministic replay log', 'Full TypeScript inference'],
+  },
+  {
+    id: 'abyssal-state',
+    name: 'Abyssal State',
+    package: '@sailorlabs/abyssal-state',
+    description:
+      'Zero-allocation finite state machine engine with snapshotting and time-travel debugging.',
+    stars: '920',
+    version: 'v0.8.4',
+    tags: ['FSM', 'TIME-TRAVEL', 'ZERO-GC'],
+    features: ['Zero heap allocations per transition', 'Compile-time transition graph verification', 'Lightweight (<1.8kb)'],
+  },
+  {
+    id: 'origami-gl',
+    name: 'Origami GL',
+    package: '@sailorlabs/origami-gl',
+    description:
+      'Procedural mathematical fold geometry and wave buoyancy simulation for Three.js and WebGL.',
+    stars: '2.1k',
+    version: 'v2.0.1',
+    tags: ['WEBGL', 'ORIGAMI', 'PHYSICS'],
+    features: ['Analytical Gerstner wave solver', 'Raycast unprojection on arbitrary planes', 'Crease-preserving normals'],
+  },
+];
 
-function WebGLScenePreview() {
-  return (
-    <section>
-      <SectionLabel index="00">3D WebGL Ocean Environment &amp; Origami Vessel</SectionLabel>
-      <div className="sl-card relative overflow-hidden border border-border p-0">
-        <div className="relative h-[560px] w-full">
-          <SceneContainer showTelemetry={true} />
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border bg-surface p-4 font-mono sl-text-xs">
-          <div className="flex flex-wrap items-center gap-4 text-muted-foreground">
-            <span>
-              <strong className="text-foreground">Ocean Mesh:</strong> 100x100 Plane (20,000 tris)
-            </span>
-            <span>
-              <strong className="text-foreground">Origami Boat:</strong> Procedural Facets (36 tris, PBR Parchment)
-            </span>
-            <span>
-              <strong className="text-foreground">Bioluminescent Plankton:</strong> 250 Instanced Nodes
-            </span>
-          </div>
-          <div className="text-cyan">
-            GPU Wave Displacement · Analytical Gerstner Octaves · Buoyancy Hook
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
+export default function Home() {
+  const [copiedPkg, setCopiedPkg] = useState<string | null>(null);
+  const [showDesignTokens, setShowDesignTokens] = useState<boolean>(false);
 
-interface ColorTokenItem {
-  name: string
-  token: string
-  tokenVar: string
-  role: string
-}
+  const handleCopy = (pkgName: string) => {
+    navigator.clipboard.writeText(`npm install ${pkgName}`);
+    setCopiedPkg(pkgName);
+    setTimeout(() => {
+      setCopiedPkg(null);
+    }, 2000);
+  };
 
-const colors: ColorTokenItem[] = [
-  { name: 'Deep Abyss', token: 'var(--sl-abyss)', tokenVar: '--sl-abyss', role: 'Canvas / 950' },
-  { name: 'Deep Sea', token: 'var(--sl-deep-sea)', tokenVar: '--sl-deep-sea', role: 'Canvas / 900' },
-  { name: 'Surface', token: 'var(--sl-surface-base)', tokenVar: '--sl-surface-base', role: 'Surface / 800' },
-  { name: 'Bioluminescent Cyan', token: 'var(--sl-cyan)', tokenVar: '--sl-cyan', role: 'Primary / 400' },
-  { name: 'Amber Beacon', token: 'var(--sl-amber-beacon)', tokenVar: '--sl-amber-beacon', role: 'Signal / 500' },
-  { name: 'Parchment Text', token: 'var(--sl-parchment)', tokenVar: '--sl-parchment', role: 'Text / 50' },
-]
+  const handleScrollToZone2 = () => {
+    document.getElementById('zone-2')?.scrollIntoView({ behavior: 'smooth' });
+  };
 
-function SectionLabel({ index, children }: { index: string; children: React.ReactNode }) {
-  return (
-    <div className="mb-5 flex items-center gap-3 font-mono sl-text-xs uppercase tracking-widest text-cyan">
-      <span className="text-amber">{index}</span>
-      <span>{children}</span>
-      <span className="h-px flex-1 bg-border" />
-    </div>
-  )
-}
-
-function Palette({ onCopy }: { onCopy: (value: string) => void }) {
-  return (
-    <section>
-      <SectionLabel index="01">Color palette</SectionLabel>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-        {colors.map((color) => (
-          <button
-            key={color.tokenVar}
-            onClick={() => onCopy(color.tokenVar)}
-            className="group sl-card overflow-hidden text-left"
-          >
-            <div className="h-28" style={{ backgroundColor: color.token }} />
-            <div className="flex flex-col gap-1 p-3">
-              <span className="sl-text-xs font-medium text-foreground">{color.name}</span>
-              <span className="font-mono sl-text-xs text-cyan">{color.tokenVar}</span>
-              <span className="font-mono sl-text-xs uppercase tracking-wider text-muted-foreground">{color.role}</span>
-            </div>
-          </button>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function TypePreview() {
-  return (
-    <section>
-      <SectionLabel index="02">Type scale / specimen</SectionLabel>
-      <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr_0.8fr]">
-        <div className="sl-card p-5">
-          <p className="mb-5 font-mono sl-text-xs uppercase tracking-wider text-muted-foreground">Space Grotesk / headings</p>
-          <div className="flex flex-col gap-3">
-            <span className="font-heading sl-text-fluid-5xl leading-none text-foreground">Navigate deeper.</span>
-            <span className="font-heading sl-text-fluid-4xl leading-none text-cyan">Make waves.</span>
-          </div>
-        </div>
-        <div className="sl-card p-5">
-          <p className="mb-5 font-mono sl-text-xs uppercase tracking-wider text-muted-foreground">Inter / body</p>
-          <div className="flex flex-col gap-3 text-foreground">
-            <p className="sl-text-lg leading-relaxed">Signal clarity through every layer of your product.</p>
-            <p className="sl-text-base leading-relaxed text-muted-foreground">Precision tools for teams building at the edge of possibility.</p>
-            <p className="sl-text-sm leading-relaxed text-muted-foreground">Small text stays legible, quiet, and useful.</p>
-          </div>
-        </div>
-        <div className="sl-card p-5">
-          <p className="mb-5 font-mono sl-text-xs uppercase tracking-wider text-muted-foreground">JetBrains Mono / HUD</p>
-          <div className="flex flex-col gap-3 font-mono sl-text-xs text-cyan">
-            <span className="sl-badge-mono w-fit">SYS_READY</span>
-            <span className="sl-badge-mono w-fit border-amber/40 text-amber">LATENCY 14ms</span>
-            <span className="sl-badge-mono w-fit border-border text-muted-foreground">v0.8.4 // stable</span>
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function MagneticButtons() {
-  const [active, setActive] = useState(false)
-  return (
-    <div className="sl-card p-5">
-      <div className="mb-5 flex items-center justify-between">
-        <div>
-          <h3 className="font-heading sl-text-xl text-foreground">Magnetic CTAs</h3>
-          <p className="mt-1 sl-text-sm text-muted-foreground">Responsive states, tactile feedback.</p>
-        </div>
-        <Crosshair className="text-cyan" size={20} />
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          onClick={() => setActive(!active)}
-          className={`sl-btn sl-btn-primary ${active ? 'ring-2 ring-cyan/30 ring-offset-2 ring-offset-surface' : ''}`}
-        >
-          <Waves size={15} />
-          Launch sequence
-        </button>
-        <button className="sl-btn sl-btn-secondary">
-          Inspect tokens
-        </button>
-        <button disabled className="sl-btn sl-btn-disabled">
-          Offline state
-        </button>
-      </div>
-      <div className="mt-5 flex gap-2 font-mono sl-text-xs text-muted-foreground">
-        <span className="text-cyan">●</span> default
-        <span className="ml-3 text-cyan">●</span> hover
-        <span className="ml-3 text-amber">●</span> active
-        <span className="ml-3 text-muted-foreground/40">●</span> disabled
-      </div>
-    </div>
-  )
-}
-
-function CopyBadge({ onCopy }: { onCopy: (value: string) => void }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => {
-    onCopy('$ npm i @sailorlabs/core')
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1600)
-  }
-  return (
-    <button
-      onClick={copy}
-      className="sl-surface-sunken flex w-full items-center justify-between gap-3 p-3 text-left font-mono sl-text-xs text-cyan transition-colors hover:border-cyan/50"
-    >
-      <span className="flex items-center gap-2">
-        <Terminal size={14} className="text-muted-foreground" />
-        $ npm i @sailorlabs/core
-      </span>
-      {copied ? <Check size={16} className="text-cyan" /> : <Copy size={14} className="text-muted-foreground" />}
-    </button>
-  )
-}
-
-function AtomicMatrix({ onCopy }: { onCopy: (value: string) => void }) {
-  return (
-    <section>
-      <SectionLabel index="03">Atomic matrix</SectionLabel>
-      <div className="grid gap-3 lg:grid-cols-2">
-        <MagneticButtons />
-        <div className="sl-card p-5">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h3 className="font-heading sl-text-xl text-foreground">Copy badge</h3>
-              <p className="mt-1 sl-text-sm text-muted-foreground">Instant feedback, no friction.</p>
-            </div>
-            <Copy size={20} className="text-cyan" />
-          </div>
-          <CopyBadge onCopy={onCopy} />
-          <p className="mt-4 font-mono sl-text-xs uppercase tracking-wider text-muted-foreground">Click to copy command</p>
-        </div>
-        <div className="sl-card-glass p-5">
-          <div className="mb-6 flex items-start justify-between">
-            <div>
-              <h3 className="font-heading sl-text-xl text-foreground">Oceanic glass</h3>
-              <p className="mt-1 sl-text-sm text-muted-foreground">Layered surface with a cyan edge.</p>
-            </div>
-            <Layers3 size={20} className="text-cyan" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="sl-surface-sunken p-3">
-              <span className="font-mono sl-text-xs uppercase text-muted-foreground">Depth</span>
-              <p className="mt-2 font-heading sl-text-2xl text-cyan">−042m</p>
-            </div>
-            <div className="sl-surface-sunken p-3">
-              <span className="font-mono sl-text-xs uppercase text-muted-foreground">Pressure</span>
-              <p className="mt-2 font-heading sl-text-2xl text-foreground">
-                1.04<span className="sl-text-sm text-muted-foreground"> atm</span>
-              </p>
-            </div>
-          </div>
-        </div>
-        <div className="sl-card p-5">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h3 className="font-heading sl-text-xl text-foreground">Telemetry</h3>
-              <p className="mt-1 sl-text-sm text-muted-foreground">Live system signal indicators.</p>
-            </div>
-            <Radio size={20} className="text-cyan" />
-          </div>
-          <div className="flex flex-wrap gap-6">
-            <div>
-              <p className="mb-2 font-mono sl-text-xs uppercase tracking-wider text-muted-foreground">Signal</p>
-              <div className="flex items-center gap-2 font-mono sl-text-sm text-foreground">
-                <span className="size-2 rounded-full bg-cyan" style={{ boxShadow: 'var(--sl-glow-cyan-sm)' }} />
-                Nominal
-              </div>
-            </div>
-            <div>
-              <p className="mb-2 font-mono sl-text-xs uppercase tracking-wider text-muted-foreground">Relay</p>
-              <div className="flex items-center gap-2 font-mono sl-text-sm text-foreground">
-                <span className="size-2 rounded-full bg-amber" style={{ boxShadow: 'var(--sl-glow-amber-sm)' }} />
-                Standby
-              </div>
-            </div>
-            <div>
-              <p className="mb-2 font-mono sl-text-xs uppercase tracking-wider text-muted-foreground">Depth</p>
-              <div className="font-mono sl-text-sm text-cyan">
-                08.4<span className="text-muted-foreground"> / 10.0</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-export default function Page() {
-  const [inspector, setInspector] = useState(false)
-  const [toast, setToast] = useState('')
-  const onCopy = async (value: string) => {
-    try {
-      await navigator.clipboard.writeText(value)
-    } catch {}
-    setToast(`${value} copied to clipboard`)
-    setTimeout(() => setToast(''), 2200)
-  }
+  const handleScrollToZone3 = () => {
+    document.getElementById('zone-3')?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   return (
-    <main className={inspector ? 'inspector-on min-h-screen' : 'min-h-screen'}>
-      <div className="mx-auto max-w-[1400px] px-5 py-8 md:px-10 md:py-12">
-        <header className="mb-14 flex flex-col gap-8 border-b border-border pb-8 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <div className="mb-6 flex items-center gap-3 font-mono sl-text-xs uppercase tracking-widest text-cyan">
-              <span className="flex size-7 items-center justify-center rounded-full border border-cyan/40">
-                <Waves size={14} />
-              </span>
-              SailorLabs <span className="text-muted-foreground">/</span> Core system
+    <div className="min-h-screen bg-abyss text-foreground">
+      {/* 1. Flagship Hero Experience & First 10-Second Hook */}
+      <HeroSection
+        onDiveClick={handleScrollToZone2}
+        onFleetClick={handleScrollToZone3}
+      />
+
+      {/* 2. Zone 2: The Logic Trench */}
+      <section
+        id="zone-2"
+        className="relative z-10 border-t border-border/60 bg-gradient-to-b from-abyss via-surface/40 to-abyss px-6 py-24 md:px-16 lg:px-24"
+      >
+        <div className="mx-auto max-w-6xl">
+          {/* Zone Header */}
+          <div className="mb-12 flex flex-col items-start gap-3">
+            <div className="flex items-center gap-2 font-mono text-xs text-cyan tracking-widest uppercase">
+              <span className="h-1.5 w-1.5 rounded-full bg-cyan animate-pulse" />
+              <span>02 / 06 ZONE 2: THE LOGIC TRENCH</span>
             </div>
-            <h1 className="max-w-3xl font-heading sl-text-fluid-6xl leading-none tracking-tight text-foreground">
-              Design for the<br />
-              <span className="text-cyan">open ocean.</span>
-            </h1>
-            <p className="mt-6 max-w-xl sl-text-base leading-relaxed text-muted-foreground">
-              A precision interface system for explorers, builders, and teams charting unknown waters.
+            <h2 className="font-heading text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-parchment">
+              Where ideas sink or swim.
+            </h2>
+            <p className="max-w-2xl font-sans text-base md:text-lg text-muted-foreground">
+              A deep-sea workbench of modular, open-source libraries and developer experiments.
+              Built for builders who write code that lives in production, not PowerPoint slides.
             </p>
           </div>
-          <div className="flex items-center gap-3 font-mono sl-text-xs">
-            <button
-              onClick={() => setInspector(!inspector)}
-              aria-pressed={inspector}
-              className={`flex items-center gap-2 rounded-sm border px-3 py-2 transition-colors ${
-                inspector
-                  ? 'border-cyan bg-cyan/10 text-cyan'
-                  : 'border-border text-muted-foreground hover:border-cyan/50 hover:text-cyan'
-              }`}
-            >
-              <Eye size={14} />
-              Inspector {inspector ? 'on' : 'off'}
-            </button>
-            <span className="hidden border-l border-border pl-3 text-muted-foreground md:inline">v0.8.4</span>
+
+          {/* Project Fleet Cards */}
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {FLEET_PROJECTS.map((project) => (
+              <div
+                key={project.id}
+                className="group relative flex flex-col justify-between rounded-lg border border-border/80 bg-surface/70 p-6 transition-all duration-300 hover:border-cyan/50 hover:bg-surface/90 hover:shadow-[0_8px_30px_rgba(10,25,47,0.8)]"
+              >
+                <div>
+                  {/* Card Header */}
+                  <div className="flex items-center justify-between gap-2 border-b border-border/50 pb-3">
+                    <div className="flex items-center gap-2 font-mono text-xs text-cyan font-bold">
+                      <Code2 className="h-4 w-4" />
+                      <span>{project.name}</span>
+                    </div>
+                    <span className="font-mono text-[10px] rounded bg-surface/80 px-2 py-0.5 text-muted-foreground border border-border/40">
+                      {project.version}
+                    </span>
+                  </div>
+
+                  {/* Description */}
+                  <p className="mt-4 font-sans text-sm leading-relaxed text-muted-foreground">
+                    {project.description}
+                  </p>
+
+                  {/* Feature Highlights */}
+                  <ul className="mt-4 space-y-1.5 font-mono text-xs text-parchment/80">
+                    {project.features.map((feat, i) => (
+                      <li key={i} className="flex items-center gap-2">
+                        <span className="h-1 w-1 rounded-full bg-cyan" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Card Footer & Install Command */}
+                <div className="mt-6 pt-4 border-t border-border/50">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {project.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="font-mono text-[9px] uppercase tracking-wider rounded border border-cyan/20 bg-cyan/5 px-1.5 py-0.5 text-cyan/90"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="font-mono text-xs text-amber font-semibold">
+                      ★ {project.stars}
+                    </span>
+                  </div>
+
+                  {/* Copy command box */}
+                  <button
+                    onClick={() => handleCopy(project.package)}
+                    title="Copy npm command"
+                    className={`w-full flex items-center justify-between gap-2 rounded border px-3 py-2 font-mono text-xs transition-colors cursor-pointer ${
+                      copiedPkg === project.package
+                        ? 'border-cyan bg-cyan/15 text-cyan'
+                        : 'border-border/70 bg-abyss/80 text-parchment hover:border-cyan/40 hover:bg-surface'
+                    }`}
+                  >
+                    <span className="truncate font-mono text-[11px]">
+                      $ npm i {project.package}
+                    </span>
+                    {copiedPkg === project.package ? (
+                      <Check className="h-3.5 w-3.5 text-cyan shrink-0" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-muted-foreground group-hover:text-cyan shrink-0" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
-        </header>
 
-        <div className="flex flex-col gap-14">
-          <WebGLScenePreview />
-          <Palette onCopy={onCopy} />
-          <TypePreview />
-          <AtomicMatrix onCopy={onCopy} />
+          {/* Design System & Token Explorer Toggle */}
+          <div className="mt-16 rounded-lg border border-border/80 bg-surface/50 p-6 backdrop-blur-sm">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded border border-border bg-surface text-cyan">
+                  <Sliders className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-mono text-sm font-bold text-parchment">
+                    Design System &amp; Color Palette Tokens
+                  </h3>
+                  <p className="font-sans text-xs text-muted-foreground">
+                    Inspect the mathematical design tokens, WCAG AAA contrasts, and fluid typography.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setShowDesignTokens(!showDesignTokens)}
+                className="flex items-center gap-2 rounded border border-border bg-surface px-4 py-2 font-mono text-xs text-parchment transition-all hover:border-cyan hover:text-cyan cursor-pointer"
+              >
+                <span>{showDesignTokens ? 'COLLAPSE TOKENS' : 'INSPECT TOKENS'}</span>
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform ${
+                    showDesignTokens ? 'rotate-180 text-cyan' : ''
+                  }`}
+                />
+              </button>
+            </div>
+
+            {showDesignTokens && (
+              <div className="mt-6 border-t border-border pt-6">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 font-mono text-xs">
+                  <div className="rounded border border-border bg-abyss p-3">
+                    <div className="h-10 w-full rounded bg-[var(--sl-abyss)] border border-border/60 mb-2" />
+                    <span className="font-bold text-parchment">Deep Abyss</span>
+                    <span className="block text-[10px] text-cyan">#030712</span>
+                  </div>
+                  <div className="rounded border border-border bg-surface p-3">
+                    <div className="h-10 w-full rounded bg-[var(--sl-deep-sea)] border border-border/60 mb-2" />
+                    <span className="font-bold text-parchment">Deep Sea</span>
+                    <span className="block text-[10px] text-cyan">#0A192F</span>
+                  </div>
+                  <div className="rounded border border-border bg-surface p-3">
+                    <div className="h-10 w-full rounded bg-[var(--sl-surface-base)] border border-border/60 mb-2" />
+                    <span className="font-bold text-parchment">Surface Base</span>
+                    <span className="block text-[10px] text-cyan">#0D203D</span>
+                  </div>
+                  <div className="rounded border border-border bg-surface p-3">
+                    <div className="h-10 w-full rounded bg-[var(--sl-cyan)] mb-2" />
+                    <span className="font-bold text-abyss font-semibold">Cyan Glow</span>
+                    <span className="block text-[10px] text-cyan">#64FFDA</span>
+                  </div>
+                  <div className="rounded border border-border bg-surface p-3">
+                    <div className="h-10 w-full rounded bg-[var(--sl-amber-beacon)] mb-2" />
+                    <span className="font-bold text-parchment">Amber Beacon</span>
+                    <span className="block text-[10px] text-amber">#FFB300</span>
+                  </div>
+                  <div className="rounded border border-border bg-surface p-3">
+                    <div className="h-10 w-full rounded bg-[var(--sl-parchment)] mb-2" />
+                    <span className="font-bold text-abyss font-semibold">Parchment</span>
+                    <span className="block text-[10px] text-parchment">#FAF8F5</span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Zone 3 Navigation Link */}
+          <div className="mt-16 flex flex-col items-center justify-center text-center font-mono text-xs text-muted-foreground">
+            <button
+              onClick={handleScrollToZone3}
+              className="flex items-center gap-2 rounded-lg border border-cyan/40 bg-cyan/10 px-5 py-2.5 text-cyan hover:bg-cyan/20 transition-all cursor-pointer shadow-[0_0_15px_rgba(100,255,218,0.2)]"
+            >
+              <span className="uppercase tracking-widest font-bold">
+                PROCEED TO ZONE 3: THE PROVING GROUNDS
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+            <p className="mt-2 text-parchment/70">
+              Interactive sandboxes for RelayFlow, SailorScaler, and BlogForge.
+            </p>
+          </div>
         </div>
+      </section>
 
-        <footer className="mt-16 flex flex-col gap-3 border-t border-border pt-5 font-mono sl-text-xs uppercase tracking-wider text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <span>Built for depth / SailorLabs</span>
-          <span className="flex items-center gap-2">
-            <Ruler size={12} className="text-cyan" /> Grid: 4px / 8px
-          </span>
-        </footer>
-      </div>
+      {/* 3. Zone 3: The Research Docks (The Proving Grounds) */}
+      <ProductsSection />
 
-      {toast && (
-        <div
-          role="status"
-          className="fixed bottom-6 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-sm border border-cyan/40 bg-surface px-4 py-3 font-mono sl-text-xs text-cyan shadow-2xl"
-        >
-          <Check size={15} />
-          {toast}
+      {/* 4. Zone 4: Developer Package Matrix */}
+      <PackagesSection />
+
+      {/* Global Minimalist Footer */}
+      <footer className="border-t border-border/40 bg-abyss py-8 px-6 text-center font-mono text-xs text-muted-foreground">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-cyan" />
+            <span className="font-bold text-parchment">SAILORLABS</span>
+            <span>— OPEN OCEAN LAB</span>
+          </div>
+          <div className="flex items-center gap-6">
+            <span>ALL RIGHTS REVERSED</span>
+            <span>MIT LICENSED</span>
+            <span>ZERO TRACKING</span>
+          </div>
         </div>
-      )}
-    </main>
-  )
+      </footer>
+    </div>
+  );
 }

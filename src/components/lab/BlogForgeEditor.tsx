@@ -1,0 +1,333 @@
+'use client';
+
+import React, { useState, useMemo, useCallback, type ReactNode } from 'react';
+import { Edit3, Copy, Check, Terminal, Eye, Sparkles, BookOpen, Code } from 'lucide-react';
+
+const INITIAL_TEMPLATES = {
+  brief: `# Ship faster with SailorLabs
+
+Build **production-ready workflows** without leaving your local loop.
+
+## Why teams choose BlogForge
+- Ultra-lightweight static compilation
+- Zero dependencies in generated output
+- Instant live preview with syntax fidelity
+
+\`\`\`rust
+pub fn process_stream(buf: &[u8]) -> Result<TelemetryToken> {
+    Token::transmute_validated(buf)
+}
+\`\`\`
+
+Designed for builders who value precision and speed.`,
+
+  notes: `# SailorLabs Release 1.4: Abyssal Engine
+
+We have deployed **zero-allocation state transitions** across all edge isolates.
+
+## Highlights
+- **Sub-microsecond** dispatch latency
+- Native **WebAssembly SIMD** image pipeline
+- Real-time SVG telemetry canvas
+
+\`\`\`typescript
+import { createEngine } from '@sailorlabs/relayflow';
+const engine = createEngine({ cluster: 'atoll-bravo' });
+\`\`\`
+`,
+
+  hook: `# Webhook Ingress Telemetry
+
+Monitor distributed payloads across your local stack.
+
+## Architecture Guidelines
+- Validate signatures before parsing JSON
+- Enforce strict memory ceilings per worker
+- Forward metrics to ClickHouse sink
+`
+};
+
+export const BlogForgeEditor: React.FC = () => {
+  const [source, setSource] = useState<string>(INITIAL_TEMPLATES.brief);
+  const [copiedHtml, setCopiedHtml] = useState<boolean>(false);
+  const [copiedNpm, setCopiedNpm] = useState<boolean>(false);
+
+  const wordCount = useMemo(() => {
+    return source.trim() ? source.trim().split(/\s+/).length : 0;
+  }, [source]);
+
+  const parseInline = (text: string): ReactNode => {
+    const tokens = text.split(/(\*\*.*?\*\*|`.*?`)/g);
+    return tokens.map((part, index) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return (
+          <strong key={index} className="font-semibold text-[#64FFDA]">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      if (part.startsWith('`') && part.endsWith('`')) {
+        return (
+          <code
+            key={index}
+            className="rounded border border-[#64FFDA]/30 bg-[#0c2240] px-1.5 py-0.5 font-mono text-[11px] text-[#64FFDA]"
+          >
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
+      return part;
+    });
+  };
+
+  const renderAst = useCallback((md: string): ReactNode[] => {
+    const lines = md.split('\n');
+    const nodes: ReactNode[] = [];
+    let inCodeBlock = false;
+    let codeBuffer: string[] = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+
+      if (line.startsWith('```')) {
+        if (inCodeBlock) {
+          nodes.push(
+            <pre
+              key={`code-${i}`}
+              className="my-3 overflow-x-auto rounded-lg border border-[#64FFDA]/25 bg-[#030914] p-3.5 font-mono text-xs leading-relaxed text-[#64FFDA]"
+            >
+              <code>{codeBuffer.join('\n')}</code>
+            </pre>
+          );
+          codeBuffer = [];
+          inCodeBlock = false;
+        } else {
+          inCodeBlock = true;
+        }
+        continue;
+      }
+
+      if (inCodeBlock) {
+        codeBuffer.push(line);
+        continue;
+      }
+
+      if (line.startsWith('# ')) {
+        nodes.push(
+          <h1
+            key={`h1-${i}`}
+            className="mt-3 mb-2 font-mono text-xl font-bold tracking-tight text-white"
+          >
+            {line.replace('# ', '')}
+          </h1>
+        );
+      } else if (line.startsWith('## ')) {
+        nodes.push(
+          <h2
+            key={`h2-${i}`}
+            className="mt-4 mb-2 font-mono text-base font-semibold tracking-tight text-[#e2e8f0]"
+          >
+            {line.replace('## ', '')}
+          </h2>
+        );
+      } else if (line.startsWith('- ')) {
+        const itemContent = line.replace('- ', '');
+        nodes.push(
+          <li
+            key={`li-${i}`}
+            className="my-1.5 flex items-start gap-2 text-xs leading-relaxed text-slate-300"
+          >
+            <span className="font-mono text-[#64FFDA]">→</span>
+            <span>{parseInline(itemContent)}</span>
+          </li>
+        );
+      } else if (line.trim().length > 0) {
+        nodes.push(
+          <p
+            key={`p-${i}`}
+            className="my-2 text-xs leading-relaxed text-slate-300"
+          >
+            {parseInline(line)}
+          </p>
+        );
+      }
+    }
+
+    if (inCodeBlock && codeBuffer.length > 0) {
+      nodes.push(
+        <pre
+          key="dangling-code"
+          className="my-3 overflow-x-auto rounded-lg border border-[#64FFDA]/25 bg-[#030914] p-3.5 font-mono text-xs leading-relaxed text-[#64FFDA]"
+        >
+          <code>{codeBuffer.join('\n')}</code>
+        </pre>
+      );
+    }
+
+    return nodes;
+  }, []);
+
+  const copyStaticHtml = useCallback(async () => {
+    // Generate clean static HTML string
+    const htmlExport = `<!-- Generated by SailorLabs BlogForge -->
+<article class="blogforge-post">
+${source
+  .split('\n')
+  .map((line) => {
+    if (line.startsWith('# ')) return `  <h1>${line.replace('# ', '')}</h1>`;
+    if (line.startsWith('## ')) return `  <h2>${line.replace('## ', '')}</h2>`;
+    if (line.startsWith('- ')) return `  <li>${line.replace('- ', '')}</li>`;
+    if (line.trim().length > 0) return `  <p>${line}</p>`;
+    return '';
+  })
+  .filter(Boolean)
+  .join('\n')}
+</article>`;
+
+    try {
+      await navigator.clipboard.writeText(htmlExport);
+      setCopiedHtml(true);
+      window.setTimeout(() => setCopiedHtml(false), 1800);
+    } catch {
+      setCopiedHtml(false);
+    }
+  }, [source]);
+
+  const copyNpmCommand = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText('npm i @sailorlabs/blogforge');
+      setCopiedNpm(true);
+      window.setTimeout(() => setCopiedNpm(false), 1800);
+    } catch {
+      setCopiedNpm(false);
+    }
+  }, []);
+
+  return (
+    <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[#061227]/90 p-6 md:p-8 backdrop-blur-md shadow-[0_20px_60px_rgba(0,0,0,0.4)]">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-white/10 pb-6">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#64FFDA]">
+              03 / BlogForge
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded border border-[#64FFDA]/30 bg-[#64FFDA]/10 px-2 py-0.5 font-mono text-[10px] text-[#64FFDA]">
+              <Edit3 className="h-3 w-3 text-[#64FFDA]" />
+              ZERO-DEPENDENCY COMPILER
+            </span>
+          </div>
+          <h3 className="mt-2 font-mono text-2xl font-bold tracking-tight text-white">
+            Ultra-Lightweight Markdown Static Publishing Engine
+          </h3>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-300">
+            Write once, compile instantly into static zero-bloat HTML. No 300MB node_modules templates. Designed for high-speed technical documentation and engineering blogs.
+          </p>
+        </div>
+
+        {/* NPM Copy Pill */}
+        <button
+          onClick={copyNpmCommand}
+          className={`flex items-center gap-2 rounded-lg border px-3 py-2 font-mono text-xs transition-all cursor-pointer ${
+            copiedNpm
+              ? 'border-[#64FFDA] bg-[#64FFDA]/20 text-[#64FFDA]'
+              : 'border-white/15 bg-white/[0.04] text-slate-300 hover:border-[#64FFDA]/50 hover:text-[#64FFDA]'
+          }`}
+          title="Copy npm install command"
+        >
+          <Terminal className="h-3.5 w-3.5 text-[#64FFDA]" />
+          <span>npm i @sailorlabs/blogforge</span>
+          {copiedNpm ? (
+            <Check className="h-3.5 w-3.5 text-[#64FFDA]" />
+          ) : (
+            <Copy className="h-3.5 w-3.5 opacity-60" />
+          )}
+        </button>
+      </div>
+
+      {/* Editor & Preview Toolbar */}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-xs text-slate-400">Templates:</span>
+          <button
+            onClick={() => setSource(INITIAL_TEMPLATES.brief)}
+            className="rounded border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-slate-300 transition hover:border-[#64FFDA]/50 hover:text-[#64FFDA] cursor-pointer"
+          >
+            Architecture Brief
+          </button>
+          <button
+            onClick={() => setSource(INITIAL_TEMPLATES.notes)}
+            className="rounded border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-slate-300 transition hover:border-[#64FFDA]/50 hover:text-[#64FFDA] cursor-pointer"
+          >
+            Release Notes
+          </button>
+          <button
+            onClick={() => setSource(INITIAL_TEMPLATES.hook)}
+            className="rounded border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-slate-300 transition hover:border-[#64FFDA]/50 hover:text-[#64FFDA] cursor-pointer"
+          >
+            Webhook Guide
+          </button>
+        </div>
+
+        <button
+          onClick={copyStaticHtml}
+          className="flex items-center gap-1.5 rounded-lg border border-[#64FFDA]/30 bg-[#64FFDA]/10 px-3 py-1.5 font-mono text-xs text-[#64FFDA] transition hover:bg-[#64FFDA]/20 cursor-pointer"
+        >
+          {copiedHtml ? (
+            <>
+              <Check className="h-3.5 w-3.5" />
+              <span>Static HTML Copied</span>
+            </>
+          ) : (
+            <>
+              <Copy className="h-3.5 w-3.5" />
+              <span>Copy Static HTML</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Split-Pane Stage */}
+      <div className="mt-4 grid grid-cols-1 md:grid-cols-2 rounded-lg border border-white/15 overflow-hidden">
+        {/* Left: Raw Markdown Editor */}
+        <div className="flex flex-col border-b md:border-b-0 md:border-r border-white/15 bg-[#050b16]">
+          <div className="flex items-center justify-between border-b border-white/10 bg-[#081528] px-4 py-2 text-[11px] font-mono text-slate-400">
+            <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#64FFDA]">
+              <Edit3 className="h-3.5 w-3.5" />
+              MARKDOWN_SOURCE.MD
+            </span>
+            <span>{wordCount} words · {source.length} chars</span>
+          </div>
+
+          <textarea
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+            spellCheck={false}
+            aria-label="Markdown Source Editor"
+            className="h-80 w-full resize-none border-0 bg-transparent p-4 font-mono text-xs leading-relaxed text-slate-200 outline-none placeholder:text-slate-600 focus:ring-0"
+            placeholder="Type markdown here..."
+          />
+        </div>
+
+        {/* Right: Real-time Live Render Preview */}
+        <div className="flex flex-col bg-[#071324]">
+          <div className="flex items-center justify-between border-b border-white/10 bg-[#081528] px-4 py-2 text-[11px] font-mono text-slate-400">
+            <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-300">
+              <Eye className="h-3.5 w-3.5 text-[#64FFDA]" />
+              COMPILED STATIC PREVIEW
+            </span>
+            <span className="flex items-center gap-1 text-[#64FFDA]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#64FFDA] animate-pulse" />
+              LIVE RENDER
+            </span>
+          </div>
+
+          <article className="h-80 overflow-y-auto p-4 md:p-5">
+            {renderAst(source)}
+          </article>
+        </div>
+      </div>
+    </div>
+  );
+};
+export default BlogForgeEditor;
