@@ -433,11 +433,16 @@ export const speckFragment = /* glsl */ `
 uniform vec3 uLightColor;
 varying float vShow;
 varying float vRound;
+${quiet}
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
   float speck = 1.0 - smoothstep(0.2, 1.0, r);
   float bubble = smoothstep(0.55, 0.9, r) * (1.0 - smoothstep(0.9, 1.0, r)) + (1.0 - smoothstep(0.0, 0.22, length(gl_PointCoord - vec2(0.36, 0.34)))) * 0.8;
-  gl_FragColor = vec4(uLightColor, mix(speck, bubble, step(0.72, vRound)) * vShow * 0.55);
+  float show = vShow * 0.55;
+  #ifdef HUSHED
+    show *= 1.0 - 0.9 * hushed();
+  #endif
+  gl_FragColor = vec4(uLightColor, mix(speck, bubble, step(0.72, vRound)) * show);
   #include <colorspace_fragment>
 }`;
 
@@ -523,6 +528,7 @@ uniform vec2 uReach;
 uniform float uText; // which side the words are on: -1 left, 1 right, 0 underneath
 uniform float uOut; // 0 still inside, 1 circling
 uniform float uSize;
+uniform vec4 uBoat; // the submarine seen from the camera, and how much room it needs
 varying vec3 vView;
 varying vec3 vBary;
 varying vec3 vTint;
@@ -540,7 +546,12 @@ void main() {
   vec3 ring = vec3(across, lane * uReach.y + sin(a + seed.z * 3.0) * uReach.y * 0.22, sin(a) * 1.5 + 0.25);
   vec3 p = spin(position, normalize(vec3(seed.z, 1.0, seed.y * 0.6)), sin(uTime * 0.7 + seed.x * 30.0) * 0.75 + (1.0 - mine) * 9.0);
   p = spin(p, vec3(0.0, 0.0, 1.0), seed.z * 0.5 + sin(uTime * 0.9 + seed.y * 20.0) * 0.16);
-  vec3 view = uAt + ring * mine + p * uSize * (0.75 + 0.5 * abs(seed.w)) * smoothstep(0.0, 0.35, mine);
+  // Flow round the submarine, never through it.
+  vec3 middle = uAt + ring * mine;
+  vec3 off = middle - uBoat.xyz;
+  float gap = max(length(off), 0.001);
+  middle += off / gap * (pow(gap * gap * gap + uBoat.w * uBoat.w * uBoat.w, 1.0 / 3.0) - gap) * mine;
+  vec3 view = middle + p * uSize * (0.75 + 0.5 * abs(seed.w)) * smoothstep(0.0, 0.35, mine);
   vView = view;
   vBary = bary;
   vTint = tint;
@@ -567,6 +578,7 @@ varying vec3 vView;
 varying vec3 vBary;
 varying vec3 vTint;
 ${water}
+${quiet}
 ${plan}
 void main() {
   vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
@@ -576,6 +588,9 @@ void main() {
   vec3 c = vTint * mix(vec3(0.62, 0.76, 1.0), vec3(1.0), lit) * lit;
   c = mix(c, vTint, (1.0 - min(min(e.x, e.y), e.z)) * 0.3);
   c = mix(uWaterMid, c, exp(-max(0.0, -vView.z - 5.4) * 0.22));
+  #ifdef HUSHED
+    c = mix(c, uWaterMid, 0.85 * hushed());
+  #endif
   gl_FragColor = vec4(planned(c, edges(vBary), -vView.z), 1.0);
   #include <colorspace_fragment>
 }`;
