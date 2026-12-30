@@ -2,6 +2,8 @@
 
 Next.js, TypeScript and three.js. Every page is static, apart from the one route that sends contact messages.
 
+Working on it with an AI assistant? [AGENTS.md](AGENTS.md) tells it what it needs to know. Most assistants read that file by themselves.
+
 ```
 npm install
 npm run dev        # http://localhost:3000
@@ -16,12 +18,20 @@ npm run build && npm start
 | `src/lib/contact.ts` | The contact address |
 | `src/images` | Screenshots printed on the paper sheets |
 | `src/components` | The page: words, links and layout |
-| `src/sea/scene.ts` | The 3D world: camera stops, colours, boats, sheets, fish |
+| `src/components/Settings.tsx` | The menu for Music, Motion, Scroll jump and Blueprint |
+| `src/sea/scene.ts` | The 3D world: colours, boats, sheets and the frame loop |
 | `src/sea/shaders.ts` | How water, sky and paper are drawn |
 | `src/sea/paper.ts` | Folded things: the boat, the sheets, what comes out of them |
-| `src/sea/life.ts` | Which animals and plants live where. `creatures.ts` has their bodies |
+| `src/sea/stops.ts` | Where the camera holds still at each section, and which animals live there. Add a section here and give it animals |
+| `src/sea/life.ts` | The animals and plants. `creatures.ts` has their bodies, `skins.ts` their scales, shells and hides |
+| `src/sea/shy.ts` | How animals keep away from the pointer and steer round the submarine |
+| `src/lib/ticks.ts` | One tick of the wheel, one section. Off when Motion or Scroll jump is off |
+| `src/sea/rig.ts` | Bones, skin and clips for the two characters: `submarine.ts` and `octopus.ts` |
+| `src/sea/fold.ts` | The sheet that folds into a boat. `letter.ts` turns the folds into a clip that scrolling plays |
 | `src/sea/city.ts` | The city on the seabed, lit in the picked Cyber City theme |
 | `src/lib/offers.ts` | The words in "What we provide" |
+| `src/lib/questions.ts` | "Good questions". Check answers against the project's README and licence before changing them |
+| `src/lib/message.ts` | The steps in "Follow one message". There has to be one more than there are folds in `fold.ts` |
 | `src/lib/music.ts` | The music. It's written in code and played live, so there is no recording and nothing to license |
 | `src/components/Loader.tsx` | The loader. `src/lib/loading.ts` holds its steps |
 | `src/components/DepthLine.tsx` | The rope, the lead and the sonar |
@@ -44,17 +54,16 @@ and offers to open their own mail app with the message filled in. It allows 5 me
 minutes, counted in memory, so several running copies of the site each keep their own count. Visitors are told apart by
 `x-real-ip` or `x-forwarded-for`, so run it behind a proxy that sets one of those.
 
-## Adding a product
+## Changing things
 
-1. Put a screenshot in `src/images` and add an entry to `PRODUCTS`. Its `token` is the paper shape that circles the sheet.
-2. Add a camera pose for it to `poses` in `src/sea/scene.ts`, in the same order as the page.
-3. Raise `MAX_BOATS` in `src/sea/shaders.ts` (one per product, and one more for the contact form), and give the boat a place in `place()`.
+[docs/recipes.md](docs/recipes.md) has the steps for adding a product, a section, an animal or a setting.
+[docs/architecture.md](docs/architecture.md) explains how the page and the scene work together.
 
 `public/sea-day*.webp` are stills of the opening scene, shown until WebGL starts or when it can't.
 With reduced motion on, or the Motion switch off, the camera jumps from stop to stop and nothing moves by itself.
 
 The loader waits for real work: the 3D code, the shaders, the pictures, and one hidden drawing of every stop. It lets
-people in after 14 seconds whatever happens, when they press Skip, or when they start using the keyboard.
+people in after 14 seconds whatever happens, or as soon as they start using the keyboard.
 
 ## Planning folder
 
