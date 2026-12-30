@@ -1,0 +1,70 @@
+import Image from 'next/image';
+import type { Product } from '../lib/products';
+import { CopyButton } from './CopyButton';
+
+interface Props {
+  product: Product;
+  /** Which of its themes is picked, for a product that has some. */
+  theme?: number;
+  onTheme?: (index: number) => void;
+}
+
+export function ProductStop({ product: p, theme = 0, onTheme }: Props) {
+  const shot = p.themes?.[theme].shot ?? p.shot;
+  return (
+    <section id={p.id} className="stop product" data-stop aria-labelledby={`${p.id}-name`}>
+      <div className="hold">
+        <div className="copy">
+          <h2 id={`${p.id}-name`}>{p.name}</h2>
+          <p className="does">{p.does}</p>
+          {p.themes && (
+            <fieldset className="themes">
+              <legend className="unseen">Theme</legend>
+              {p.themes.map((t, i) => (
+                <label key={t.name} style={{ '--body': t.look[0], '--a': t.look[1], '--b': t.look[2], '--c': t.look[3] } as React.CSSProperties}>
+                  <input type="radio" name={`${p.id}-theme`} checked={i === theme} onChange={() => onTheme?.(i)} />
+                  <span>{t.name}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <ul>
+            {p.points.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
+          <details className="more">
+            <summary>What else it does</summary>
+            <ul>
+              {p.more.map((point) => (
+                <li key={point}>{point}</li>
+              ))}
+            </ul>
+            <p>Made with {p.madeWith}.</p>
+          </details>
+          {p.install && (
+            <div className="install">
+              <code>{p.install}</code>
+              <CopyButton text={p.install}>Copy</CopyButton>
+            </div>
+          )}
+          <div className="links">
+            <a className="button" href={p.url}>
+              {p.action ?? `Open ${p.name}`}
+            </a>
+            {p.links.map((l) => (
+              <a key={l.url} href={l.url} aria-label={`${l.label}, ${p.name}`}>
+                {l.label}
+              </a>
+            ))}
+          </div>
+          <p className="access">{p.access}</p>
+        </div>
+        {/* The scene hangs its paper sheet over this space. Without WebGL the picture itself shows. */}
+        <a className="slot" href={p.url} style={{ '--aspect': shot.width / shot.height } as React.CSSProperties}>
+          <Image src={shot} alt={p.alt} unoptimized />
+        </a>
+      </div>
+    </section>
+  );
+}

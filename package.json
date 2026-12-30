@@ -1,11 +1,31 @@
 {
-  "name": "sailorlabs-website",
+  "name": "sailorlabs-site",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "npm --prefix Assets/Step5 run dev",
-    "build": "npm --prefix Assets/Step5 run build",
-    "start": "npm --prefix Assets/Step5 run start"
+    "dev": "next dev",
+    "build": "next build",
+    "test": "vitest run --dir src",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
   },
-  "description": "SailorLabs — Open Ocean Lab | Build Without The Slop"
+  "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-mono": "^6.0.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
+    "@fontsource-variable/outfit": "^6.0.0",
+    "next": "^16.5.3",
+    "nodemailer": "^11.4.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
 }

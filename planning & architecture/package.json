@@ -1,0 +1,11 @@
+{
+  "name": "sailorlabs-website",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --dir Assets/Step5 run dev",
+    "build": "pnpm --dir Assets/Step5 run build",
+    "start": "pnpm --dir Assets/Step5 run start"
+  },
+  "description": "SailorLabs — Open Ocean Lab | Build Without The Slop"
+}
