@@ -30,30 +30,100 @@ const joints: Joint[] = [
 ];
 
 function parts(): Part[] {
-  const rings = 13;
+  const rings = 22;
   const reach = LINKS * LINK;
+  const armWide = (u: number) => 0.175 * (1 - u) ** 0.85 + 0.012;
+  const armDeep = (u: number) => 0.135 * (1 - u) ** 0.85 + 0.012;
+  const armOn = (a: number) => ([x, , z]: Point): [string, string, number] => {
+    const along = (Math.hypot(x, z) - ROOT) / LINK;
+    if (along < -0.3) return ['body', `arm${a}_0`, 0];
+    const link = max(0, min(LINKS - 1, Math.floor(along + 0.5)));
+    return link === 0 ? ['body', `arm${a}_0`, smooth(along / 0.8 + 0.4)] : [`arm${a}_${link - 1}`, `arm${a}_${link}`, smooth(along - link + 0.5)];
+  };
+
+  // Sculpted bulbous mantle with a narrow collar and fuller arched crown.
+  const mantleSteps = 16;
+  const mantlePath: Point[] = each(mantleSteps, (i) => {
+    const k = i / (mantleSteps - 1);
+    return [0, 0.12 + k * 1.62, -0.62 * k * k * (1.2 - 0.25 * k) + 0.04 * sin(k * PI)];
+  });
+  const mantleRadii: [number, number][] = each(mantleSteps, (i) => {
+    const k = i / (mantleSteps - 1);
+    // Slight pinch around the neck before opening into the rounded bulb.
+    const collar = 1 - 0.14 * exp(-(((k - 0.24) / 0.12) ** 2));
+    const bulb = (0.24 + 0.34 * sin(PI * k ** 0.82)) * collar;
+    const taper = k > 0.82 ? 1 - ((k - 0.82) / 0.18) ** 1.6 * 0.82 : 1;
+    return [max(0.055, bulb * 1.04 * taper), max(0.05, bulb * 0.96 * taper)];
+  });
+
+  // Short rounded siphon funnel tucked subtly on the mantle side.
+  const siphon: Part = {
+    faces: tube(
+      [[0.31, 0.42, -0.02], [0.42, 0.44, -0.04], [0.48, 0.48, -0.05]],
+      [[0.085, 0.075], [0.068, 0.062], [0.05, 0.046]],
+      12,
+    ),
+    tint: '#e2e2e2',
+    mood: 1,
+    on: 'head',
+  };
+
   return [
-    { faces: tube([[0, 0.12, 0], [0, 0.3, 0], [0, 0.52, 0.02], [0, 0.78, -0.02], [0, 1.08, -0.16], [0, 1.38, -0.34], [0, 1.6, -0.5], [0, 1.7, -0.58]], [[0.2, 0.2], [0.38, 0.36], [0.36, 0.34], [0.4, 0.38], [0.52, 0.48], [0.5, 0.46], [0.3, 0.28], [0.08, 0.08]], 12), tint: ([, , z]) => (z < -0.3 ? '#e4e4e4' : '#ffffff'), mood: 1, on: (p) => ['body', 'head', smooth((p[1] - 0.2) / 0.35)] },
+    {
+      faces: tube(mantlePath, mantleRadii, 24),
+      tint: ([, , z]) => (z < -0.32 ? '#e4e4e4' : '#ffffff'),
+      mood: 1,
+      on: (p) => ['body', 'head', smooth((p[1] - 0.2) / 0.35)],
+    },
+    siphon,
+    // Sculpted brow turrets, rounded eyeballs and horizontal rectangular pupils.
     ...[1, -1].flatMap((s): Part[] => [
-      { faces: ball([0.24 * s, 0.68, 0.27], [0.15, 0.16, 0.13], 9, 5), tint: '#e9e9e9', mood: 1, on: 'head' },
-      { faces: ball([0.25 * s, 0.68, 0.32], [0.12, 0.12, 0.11], 9, 5), tint: '#fff9ec', on: 'eyes' },
-      { faces: tube([[0.262 * s, 0.68, 0.42], [0.262 * s, 0.68, 0.442]], [[0.075, 0.036], [0.07, 0.03]], 8), tint: '#0b1f4b', on: 'eyes' },
+      { faces: ball([0.24 * s, 0.68, 0.27], [0.16, 0.168, 0.135], 18, 10), tint: '#eaeaea', mood: 1, on: 'head' },
+      { faces: ball([0.25 * s, 0.68, 0.325], [0.122, 0.122, 0.112], 18, 10), tint: '#fff9ec', on: 'eyes' },
+      { faces: tube([[0.262 * s, 0.68, 0.415], [0.262 * s, 0.68, 0.446]], [[0.074, 0.034], [0.068, 0.028]], 16), tint: '#0b1f4b', on: 'eyes' },
     ]),
-    ...each(ARMS, (a): Part => {
-      const path = each(rings, (i) => out(a, 0.1 + (i / (rings - 1)) * (reach + 0.12), 0.22));
-      return {
-        faces: tube(path, each(rings, (i): [number, number] => [0.17 * (1 - i / rings) ** 0.85 + 0.012, 0.13 * (1 - i / rings) ** 0.85 + 0.012]), 10),
-        // Paler underneath, where the suckers are.
-        tint: ([, y]) => (y < 0.2 ? '#fff1e6' : '#f4f4f4'),
-        mood: 1,
-        on: ([x, , z]) => {
-          const along = (Math.hypot(x, z) - ROOT) / LINK;
-          if (along < -0.3) return ['body', `arm${a}_0`, 0];
-          const link = max(0, min(LINKS - 1, Math.floor(along + 0.5)));
-          return link === 0 ? ['body', `arm${a}_0`, smooth(along / 0.8 + 0.4)] : [`arm${a}_${link - 1}`, `arm${a}_${link}`, smooth(along - link + 0.5)];
+    ...each(ARMS, (a): Part[] => {
+      const ang = angle(a);
+      const [ca, sa] = [cos(ang), sin(ang)];
+      const path = each(rings, (i) => out(a, 0.09 + (i / (rings - 1)) * (reach + 0.14), 0.22));
+      const skin = armOn(a);
+      const suckers: Part[] = [];
+      // Double alternating row of shallow sucker cups along each arm's underside.
+      for (let pairIdx = 0; pairIdx < 7; pairIdx++) {
+        for (const side of [-1, 1] as const) {
+          const u = 0.18 + (pairIdx + (side > 0 ? 0.35 : 0)) * 0.105;
+          if (u > 0.92) continue;
+          const dist = 0.09 + u * (reach + 0.14);
+          const wide = armWide(u);
+          const deep = armDeep(u);
+          const cupR = max(0.016, wide * 0.38);
+          const off = side * wide * 0.42;
+          const sx = ca * dist - sa * off;
+          const sz = sa * dist + ca * off;
+          const sy = 0.22 - deep * 0.86;
+          suckers.push({
+            faces: tube(
+              [[sx, sy + cupR * 0.45, sz], [sx, sy - cupR * 0.32, sz], [sx, sy - cupR * 0.48, sz]],
+              [[cupR * 0.72, cupR * 0.72], [cupR, cupR], [cupR * 0.62, cupR * 0.62]],
+              10,
+            ),
+            tint: '#fff3e8',
+            mood: 0.45,
+            on: skin,
+          });
+        }
+      }
+      return [
+        {
+          faces: tube(path, each(rings, (i): [number, number] => [armWide(i / rings), armDeep(i / rings)]), 16),
+          // Paler underneath, where the suckers are.
+          tint: ([, y]) => (y < 0.2 ? '#fff1e6' : '#f4f4f4'),
+          mood: 1,
+          on: skin,
         },
-      };
-    }),
+        ...suckers,
+      ];
+    }).flat(),
   ];
 }
 
