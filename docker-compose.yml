@@ -1,0 +1,17 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: sailorlabs-site
+    ports:
+      - "3300:3300"
+    env_file:
+      # Optional so the site runs before SMTP is configured.
+      - path: .env.local
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: "3300"
+      HOSTNAME: "0.0.0.0"
+    restart: unless-stopped

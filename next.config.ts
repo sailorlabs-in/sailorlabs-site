@@ -25,6 +25,8 @@ const csp = [
 ].join('; ');
 
 const config: NextConfig = {
+  // Standalone output is only enabled in Docker so local npm start keeps working cleanly.
+  output: process.env.STANDALONE === 'true' ? 'standalone' : undefined,
   poweredByHeader: false,
   agentRules: false,
   experimental: { agentUpgrade: false },

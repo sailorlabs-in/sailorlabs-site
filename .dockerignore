@@ -1,0 +1,19 @@
+node_modules
+.next
+.git
+.gitignore
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+planning & architecture
+docs
+.agents
+README.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+skills-lock.json
+Dockerfile
+docker-compose.yml
+.dockerignore
