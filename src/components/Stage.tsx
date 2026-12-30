@@ -15,6 +15,8 @@ interface Props {
   loading: Loading;
   theme: Theme;
   blueprint: boolean;
+  /** Whether one tick of the wheel goes a whole section. */
+  jump: boolean;
 }
 
 const THEMED = PRODUCTS.findIndex((p) => p.themes);
@@ -23,11 +25,13 @@ const THEMED = PRODUCTS.findIndex((p) => p.themes);
  * One canvas behind the whole page. The page keeps the words, the links and the space for each
  * picture. The scene reads where those are and draws around them.
  */
-export function Stage({ still, journey, sea, loading, theme, blueprint }: Props) {
+export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const isStill = useRef(still);
   isStill.current = still;
+  const jumps = useRef(jump);
+  jumps.current = jump;
   const firstTheme = useRef(theme);
   firstTheme.current = theme;
 
@@ -120,8 +124,8 @@ export function Stage({ still, journey, sea, loading, theme, blueprint }: Props)
         }
         return found;
       });
-    // Without the scene, or with Motion off, the page scrolls like any other.
-    const noTicks = scrollByTicks(spots, () => root.dataset.sea === 'on' && !isStill.current);
+    // Without the scene, or with Motion or Scroll jump off, the page scrolls like any other.
+    const noTicks = scrollByTicks(spots, () => root.dataset.sea === 'on' && !isStill.current && jumps.current);
 
     const point = (e: PointerEvent, splash: boolean) =>
       made?.steer((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2, splash);

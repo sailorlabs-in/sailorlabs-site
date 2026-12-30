@@ -1,15 +1,7 @@
 import { GITHUB } from '../lib/products';
+import { Settings, type Setting } from './Settings';
 
-interface Props {
-  music: boolean;
-  onMusic: () => void;
-  still: boolean;
-  onStill: () => void;
-  blueprint: boolean;
-  onBlueprint: () => void;
-}
-
-export function Header({ music, onMusic, still, onStill, blueprint, onBlueprint }: Props) {
+export function Header({ settings }: { settings: Setting[] }) {
   return (
     <header className="header">
       <a className="logo" href="#top" aria-label="SailorLabs, back to the surface">
@@ -24,17 +16,7 @@ export function Header({ music, onMusic, still, onStill, blueprint, onBlueprint 
         <a href="#contact">Contact</a>
         <a className="extra" href={GITHUB}>GitHub</a>
       </nav>
-      <div className="switches">
-        <button type="button" data-music aria-pressed={music} onClick={onMusic}>
-          Music
-        </button>
-        <button type="button" aria-pressed={!still} onClick={onStill}>
-          Motion
-        </button>
-        <button type="button" aria-pressed={blueprint} onClick={onBlueprint}>
-          Blueprint
-        </button>
-      </div>
+      <Settings settings={settings} />
     </header>
   );
 }

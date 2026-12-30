@@ -19,6 +19,7 @@ import { Stage } from './Stage';
 
 const STILL = 'sailorlabs:still';
 const MUSIC = 'sailorlabs:music';
+const JUMP = 'sailorlabs:jump';
 const THEMES = PRODUCTS.flatMap((p) => p.themes ?? []);
 
 /** The visitor's own choice, or null when they haven't made one. Private windows can refuse storage. */
@@ -41,6 +42,7 @@ function choose(what: string, on: boolean) {
 
 export function Site() {
   const [still, setStill] = useState(false);
+  const [jump, setJump] = useState(true);
   const [music, setMusic] = useState(false);
   const player = useRef<ReturnType<typeof createMusic> | null>(null);
   const journey = useRef<HTMLElement>(null);
@@ -58,6 +60,8 @@ export function Site() {
     prefers.addEventListener('change', follow);
     return () => prefers.removeEventListener('change', follow);
   }, []);
+
+  useEffect(() => setJump(chosen(JUMP) !== false), []);
 
   useEffect(() => void (document.documentElement.dataset.still = String(still)), [still]);
 
@@ -79,8 +83,8 @@ export function Site() {
     const stop = () => signs.forEach((type) => window.removeEventListener(type, first, true));
     const first = (e: Event) => {
       stop();
-      // The music buttons speak for themselves.
-      if (!(e.target instanceof Element && e.target.closest('[data-music]'))) play(true);
+      // The Music switch speaks for itself.
+      if (!(e.target instanceof Element && e.target.closest('[data-setting="music"]'))) play(true);
     };
     signs.forEach((type) => window.addEventListener(type, first, true));
     play(true);
@@ -111,17 +115,33 @@ export function Site() {
         Skip to the products
       </a>
       <Loader loading={loading} still={still} sea={sea} />
-      <Stage still={still} journey={journey} sea={sea} loading={loading} theme={THEMES[theme]} blueprint={blueprint} />
+      <Stage still={still} journey={journey} sea={sea} loading={loading} theme={THEMES[theme]} blueprint={blueprint} jump={jump} />
       <Header
-        music={music}
-        onMusic={switchMusic}
-        blueprint={blueprint}
-        onBlueprint={() => setBlueprint(!blueprint)}
-        still={still}
-        onStill={() => {
-          setStill(!still);
-          choose(STILL, !still);
-        }}
+        settings={[
+          { id: 'music', name: 'Music', does: 'Soft, and played live', on: music, onSwitch: switchMusic },
+          {
+            id: 'motion',
+            name: 'Motion',
+            does: 'The sea, animals and camera',
+            on: !still,
+            onSwitch: () => {
+              setStill(!still);
+              choose(STILL, !still);
+            },
+          },
+          {
+            id: 'jump',
+            name: 'Scroll jump',
+            does: still ? 'Needs Motion turned on' : 'One scroll, one section',
+            on: jump && !still,
+            disabled: still,
+            onSwitch: () => {
+              setJump(!jump);
+              choose(JUMP, !jump);
+            },
+          },
+          { id: 'blueprint', name: 'Blueprint', does: 'The whole sea as a line drawing', on: blueprint, onSwitch: () => setBlueprint(!blueprint) },
+        ]}
       />
       <main ref={journey} className="journey">
         <section id="top" className="stop hero" data-stop>
@@ -152,9 +172,6 @@ export function Site() {
               <a className="button" href={GITHUB}>
                 See our GitHub
               </a>
-              <button type="button" className="button" data-music onClick={switchMusic}>
-                {music ? 'Pause the music' : 'Play some music'}
-              </button>
             </div>
           </div>
         </section>
