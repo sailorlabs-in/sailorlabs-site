@@ -9,9 +9,25 @@ type Slice = [x: number, up: number, down: number, half: number, lift?: number];
 
 const soup = (faces: Face[]) => new Float32Array(faces.flat(2));
 
+/** One more slice between every two, on a smooth curve through them all. */
+function eased(slices: Slice[]): Slice[] {
+  const all = slices.map(([x, up, down, half, lift = 0]) => [x, up, down, half, lift]);
+  return all.flatMap((b, i) => {
+    const c = all[i + 1];
+    if (!c) return [b as unknown as Slice];
+    const [a, d] = [all[i - 1] ?? b, all[i + 2] ?? c];
+    const between = b.map((v, k) => {
+      const curve = (9 * (v + c[k]) - a[k] - d[k]) / 16;
+      // Never thinner than its neighbours, or a tail could turn inside out.
+      return k === 0 || k === 4 ? (v + c[k]) / 2 : Math.max(Math.min(v, c[k]), curve);
+    });
+    return [b as unknown as Slice, between as unknown as Slice];
+  });
+}
+
 /** Stretches a skin over slices, nose to tail. */
-function loft(slices: Slice[], sides = 10): Face[] {
-  const rings = slices.map(([x, up, down, half, lift = 0]) =>
+function loft(slices: Slice[], sides = 14): Face[] {
+  const rings = eased(slices).map(([x, up, down, half, lift = 0]) =>
     Array.from({ length: sides }, (_, i): Point => {
       const a = (i / sides) * Math.PI * 2;
       const c = Math.cos(a);

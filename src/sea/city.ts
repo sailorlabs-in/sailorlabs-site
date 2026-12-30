@@ -212,6 +212,7 @@ export function createCity(scene: Scene, shared: Record<string, IUniform>, floor
   const all = [blocks, traffic];
   for (const part of all) {
     part.frustumCulled = false;
+    if (part !== traffic) part.renderOrder = 0.4;
     scene.add(part);
   }
 

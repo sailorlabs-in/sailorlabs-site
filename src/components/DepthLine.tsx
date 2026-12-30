@@ -8,6 +8,8 @@ const STOPS = [
   ['provide', 'What we provide'],
   ...PRODUCTS.map((p) => [p.id, p.name]),
   ['projects', 'More projects'],
+  ['questions', 'Questions'],
+  ['message', 'One message'],
   ['contact', 'Contact'],
 ];
 const TICKS = 10;

@@ -1,7 +1,9 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import type { Loading } from '../lib/loading';
+import { STEPS } from '../lib/message';
 import { OFFERS } from '../lib/offers';
 import { PRODUCTS, type Theme } from '../lib/products';
+import { scrollByTicks, type Spot } from '../lib/ticks';
 import { approach, routeAt, type Stop } from '../sea/journey';
 import type { Place, Sea } from '../sea/scene';
 
@@ -41,8 +43,18 @@ export function Stage({ still, journey, sea, loading, theme, blueprint }: Props)
     const first = stops.findIndex((el) => el.id === PRODUCTS[0].id);
     const offers = [...document.querySelectorAll<HTMLElement>('#provide li')];
     const charms = offers.map((el) => el.querySelector<HTMLElement>('.charm')!);
+    const message = stops.findIndex((el) => el.id === 'message');
+    const desk = document.querySelector<HTMLElement>('.desk')!;
+    const words = stops.map((el) => el.querySelector<HTMLElement>('.copy')!);
+    const steps = document.querySelectorAll<HTMLElement>('#message ol li');
     let cancelled = false;
     let made: Sea | null = null;
+
+    /** How far through the message's steps the page is, from 0 to 1. */
+    const through = () => {
+      const { from, to } = holds[message];
+      return to - from < 2 ? 0 : Math.min(1, Math.max(0, (window.scrollY - from) / (to - from)));
+    };
 
     const measure = () => {
       screen = window.innerHeight;
@@ -60,27 +72,56 @@ export function Stage({ still, journey, sea, loading, theme, blueprint }: Props)
         el.style.setProperty('--coming', Math.max(0, far).toFixed(3));
         el.style.setProperty('--going', Math.max(0, -far).toFixed(3));
       });
+      const step = Math.min(STEPS.length - 1, Math.floor(through() * STEPS.length));
+      steps.forEach((el, i) => el.toggleAttribute('data-now', i === step));
       // On a phone the letter covers the boats, so their names wait until it has gone by.
       if (labels.current) labels.current.style.visibility = footer.getBoundingClientRect().top < screen ? '' : 'hidden';
       if (made) made.moved();
       else root.dataset.place = window.scrollY > screen * 0.6 ? 'under' : 'day';
     };
-    const view = () => ({
-      route: routeAt(window.scrollY, holds),
-      sheets: slots.map((slot, i) => {
-        const box = slot.getBoundingClientRect();
-        return {
-          x: box.left + box.width / 2,
-          y: box.top + box.height / 2,
-          width: box.width,
-          approach: approach(window.scrollY, holds[i + first], screen),
-        };
-      }),
-      charms: charms.map((charm, i) => {
-        const box = charm.getBoundingClientRect();
-        return { x: box.left + box.width / 2, y: box.top + box.height / 2, width: box.width, approach: approach(window.scrollY, holds[first - 1], screen), hover: offers[i].matches(':hover') };
-      }),
-    });
+    const view = () => {
+      const paper = desk.getBoundingClientRect();
+      const route = routeAt(window.scrollY, holds);
+      return {
+        route,
+        words: words[Math.round(route)].getBoundingClientRect().top,
+        sheets: slots.map((slot, i) => {
+          const box = slot.getBoundingClientRect();
+          return {
+            x: box.left + box.width / 2,
+            y: box.top + box.height / 2,
+            width: box.width,
+            approach: approach(window.scrollY, holds[i + first], screen),
+          };
+        }),
+        charms: charms.map((charm, i) => {
+          const box = charm.getBoundingClientRect();
+          return { x: box.left + box.width / 2, y: box.top + box.height / 2, width: box.width, approach: approach(window.scrollY, holds[first - 1], screen), hover: offers[i].matches(':hover') };
+        }),
+        letter: { x: paper.left + paper.width / 2, y: paper.top + paper.height / 2, width: paper.width, approach: approach(window.scrollY, holds[message], screen), progress: through(), steps: STEPS.length },
+      };
+    };
+
+    /** Everywhere a tick of the wheel can take you: each section, and further down any that's taller than the screen. */
+    const spots = () =>
+      stops.flatMap((el, i): Spot[] => {
+        const { from, to } = holds[i];
+        const hold = el.querySelector<HTMLElement>('.hold');
+        if (hold) {
+          const plays = i === message ? 6 : undefined;
+          const more = hold.offsetHeight - screen;
+          return more > 2 ? [{ from, to: from }, { from: from + more, to, plays }] : [{ from, to, plays }];
+        }
+        const last = i === stops.length - 1 ? to : Math.min(to, words[i].getBoundingClientRect().bottom + window.scrollY + screen * 0.06 - screen);
+        const found = [{ from, to: from }];
+        while (last - found[found.length - 1].to > 24) {
+          const next = Math.min(last, found[found.length - 1].to + screen * 0.75);
+          found.push({ from: next, to: next });
+        }
+        return found;
+      });
+    // Without the scene, or with Motion off, the page scrolls like any other.
+    const noTicks = scrollByTicks(spots, () => root.dataset.sea === 'on' && !isStill.current);
 
     const point = (e: PointerEvent, splash: boolean) =>
       made?.steer((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2, splash);
@@ -124,6 +165,8 @@ export function Stage({ still, journey, sea, loading, theme, blueprint }: Props)
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(journey.current!);
+    // Opening "What else it does" makes the words taller without moving the page.
+    holders.forEach((el) => observer.observe(el));
     window.addEventListener('scroll', move, { passive: true });
     window.addEventListener('resize', measure);
     window.addEventListener('pointermove', onMove);
@@ -139,6 +182,7 @@ export function Stage({ still, journey, sea, loading, theme, blueprint }: Props)
 
     return () => {
       cancelled = true;
+      noTicks();
       observer.disconnect();
       window.removeEventListener('scroll', move);
       window.removeEventListener('resize', measure);

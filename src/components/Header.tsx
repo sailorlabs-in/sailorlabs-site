@@ -20,6 +20,7 @@ export function Header({ music, onMusic, still, onStill, blueprint, onBlueprint 
         <a href="#provide">What we provide</a>
         <a href="#blogforge">Products</a>
         <a className="spare" href="#projects">Projects</a>
+        <a className="roomy" href="#questions">Questions</a>
         <a href="#contact">Contact</a>
         <a className="extra" href={GITHUB}>GitHub</a>
       </nav>

@@ -11,8 +11,10 @@ import { Header } from './Header';
 import { Letter } from './Letter';
 import { Loader } from './Loader';
 import { Measurements } from './Measurements';
+import { Message } from './Message';
 import { ProductStop } from './ProductStop';
 import { Provide } from './Provide';
+import { Questions } from './Questions';
 import { Stage } from './Stage';
 
 const STILL = 'sailorlabs:still';
@@ -184,6 +186,9 @@ export function Site() {
             </ul>
           </div>
         </section>
+
+        <Questions onOpen={(question) => sea.current?.answer(question)} />
+        <Message />
 
         <section id="contact" className="stop contact" data-stop aria-labelledby="contact-name">
           <div className="copy">
