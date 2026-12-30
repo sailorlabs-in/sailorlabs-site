@@ -31,7 +31,6 @@ export function Loader({ loading, still, sea }: { loading: Loading; still: boole
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const percent = useRef<HTMLSpanElement>(null);
-  const skipped = useRef(false);
   const isStill = useRef(still);
   isStill.current = still;
   const [gone, setGone] = useState(false);
@@ -56,6 +55,7 @@ export function Loader({ loading, still, sea }: { loading: Loading; still: boole
     const least = seen ? 0.4 : 1.7;
     let [w, h, frame, last, shown, opening] = [0, 0, 0, began, 0, 0];
     let landed = false;
+    let skipped = false;
     let target: ReturnType<Sea['berth']> | null = null;
     el.dataset.live = '';
 
@@ -218,9 +218,9 @@ export function Loader({ loading, still, sea }: { loading: Loading; still: boole
     function tick(now: number) {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      const over = loading.outcome !== 'loading' || skipped.current || now - began > PATIENCE;
+      const over = loading.outcome !== 'loading' || skipped || now - began > PATIENCE;
       const real = over ? 1 : loading.progress * 0.99;
-      shown = Math.min(real, shown + dt / (skipped.current ? 0.25 : least));
+      shown = Math.min(real, shown + dt / (skipped ? 0.25 : least));
       if (percent.current) percent.current.textContent = `${Math.floor(shown * 100)}%`;
       if (over && shown >= 1) {
         if (!opening) {
@@ -245,9 +245,8 @@ export function Loader({ loading, still, sea }: { loading: Loading; still: boole
       stop();
       setGone(true);
     };
-    const skip = () => void (skipped.current = true);
     // Someone moving through the page by keyboard is already past the loader.
-    const onFocus = (e: FocusEvent) => !el.contains(e.target as Node) && skip();
+    const onFocus = () => void (skipped = true);
     const hold = (e: Event) => e.preventDefault();
     document.addEventListener('focusin', onFocus);
     window.addEventListener('resize', resize);
@@ -281,9 +280,6 @@ export function Loader({ loading, still, sea }: { loading: Loading; still: boole
           ))}
         </ul>
       </div>
-      <button type="button" className="button" onClick={() => void (skipped.current = true)}>
-        Skip
-      </button>
     </div>
   );
 }
