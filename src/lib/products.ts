@@ -34,6 +34,9 @@ export interface Product {
   token: Token;
   does: string;
   points: string[];
+  /** The rest of it, behind "What else it does". */
+  more: string[];
+  madeWith: string;
   access: string;
   install?: string;
   themes?: Theme[];
@@ -59,6 +62,13 @@ export const PRODUCTS: Product[] = [
       'Sign in with email, Google or GitHub',
     ],
     access: 'You can read without an account.',
+    more: [
+      'Switch between light and dark',
+      'Put several pictures in one post',
+      'Search the posts, or filter them',
+      'Delete comments left on your own posts',
+    ],
+    madeWith: 'Next.js, MongoDB and Firebase',
     links: [
       { label: 'Browse the blogs', url: 'https://blogforge.in/blogs' },
       { label: 'Source', url: `${GITHUB}/blogforge` },
@@ -78,6 +88,13 @@ export const PRODUCTS: Product[] = [
       'Import, export, share a link or send yourself a test',
     ],
     access: 'Free, with no account. Your templates stay in your browser.',
+    more: [
+      'When a template breaks, see the file and line, and add a missing variable in one click',
+      'Keep your header and footer as partials and reuse them',
+      'Try one template with different data, like a paid and an unpaid invoice',
+      'Start from a ready-made template for the common emails',
+    ],
+    madeWith: 'React, CodeMirror and Express',
     links: [
       { label: 'Docs', url: 'https://ejsviewer.sailorlabs.in/docs' },
       { label: 'Source', url: `${GITHUB}/ejs-viewer` },
@@ -97,6 +114,13 @@ export const PRODUCTS: Product[] = [
       'Use our servers, or run it on yours with Docker and a licence key',
     ],
     access: 'Free hosted tier for students, personal projects and small apps.',
+    more: [
+      'Let people follow topics, or mute a device for a while',
+      'Keep quiet hours in each device’s own time zone',
+      'Add an inbox to your app, one for each user',
+      'Use it from React, and check your setup with npx vibe-message doctor',
+    ],
+    madeWith: 'NestJS, React, PostgreSQL and Redis',
     install: 'npm install vibe-message',
     links: [
       { label: 'Docs', url: 'https://vibemessage.sailorlabs.in/docs' },
@@ -118,6 +142,13 @@ export const PRODUCTS: Product[] = [
       'Push alerts on your devices, sent by our own Vibe Message',
     ],
     access: 'You’ll need to create an account.',
+    more: [
+      'Show yourself as online, away or not to be disturbed',
+      'Stay signed in for a week, or only until you close the browser',
+      'Your password is encrypted before it leaves the page',
+      'See when friends were last around',
+    ],
+    madeWith: 'Next.js, NestJS, Socket.IO, PostgreSQL and Redis',
     links: [{ label: 'Source', url: `${GITHUB}/RelayFlow` }],
   },
   {
@@ -135,6 +166,12 @@ export const PRODUCTS: Product[] = [
       'Works in the browser too, on vscode.dev and github.dev',
     ],
     access: 'Free and open source, under the MIT licence. It’s only colours, so it runs no code.',
+    more: [
+      'Sticky headers, hints and test icons coloured to match',
+      'Change any colour you like from your own settings file',
+      'Light enough to load at once: about 175 KB for all four',
+    ],
+    madeWith: 'nothing but JSON colour files',
     // Straight from the theme files: editor background, then the first three bracket colours.
     themes: [
       { name: 'Midnight', shot: cityMidnight, look: ['#12101f', '#ff007f', '#00e5ff', '#ffee00'] },
@@ -149,12 +186,12 @@ export const PRODUCTS: Product[] = [
 export const PROJECTS: { name: string; does: string; links: Link[] }[] = [
   {
     name: 'Sailboard',
-    does: 'A shared whiteboard for engineers, with notes and diagrams side by side and everyone’s cursor on the canvas.',
+    does: 'A shared whiteboard for engineers, with notes and diagrams side by side and everyone’s cursor on the canvas. Each project holds several boards, and you choose who can edit and who can only watch.',
     links: [{ label: 'Source', url: `${GITHUB}/sailboard` }],
   },
   {
     name: 'Work Time Tracker',
-    does: 'Punch in, punch out, and export the report to PDF or Excel. It keeps working offline.',
+    does: 'Punch in, punch out, and export the report to PDF or Excel. It keeps working offline, and if you forget to stop the clock it asks when you really finished.',
     links: [{ label: 'Source', url: `${GITHUB}/work-time-tracker-next` }],
   },
   {

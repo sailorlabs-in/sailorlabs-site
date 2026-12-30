@@ -33,6 +33,15 @@ export function ProductStop({ product: p, theme = 0, onTheme }: Props) {
               <li key={point}>{point}</li>
             ))}
           </ul>
+          <details className="more">
+            <summary>What else it does</summary>
+            <ul>
+              {p.more.map((point) => (
+                <li key={point}>{point}</li>
+              ))}
+            </ul>
+            <p>Made with {p.madeWith}.</p>
+          </details>
           {p.install && (
             <div className="install">
               <code>{p.install}</code>
