@@ -32,6 +32,11 @@ npm run build && npm start
 The page and the scene meet in `src/components/Stage.tsx`. Each `data-stop` section is a place the camera
 parks, and each `.slot` is where a product's sheet hangs.
 
+## Opening it from another device
+
+Run `npm run dev` and open `http://<this computer's IP>:3000` on a phone on the same network. `next.config.ts` lets in this
+computer's own addresses when the dev server starts, so restart it after changing networks.
+
 ## Contact form
 
 Copy `.env.example` to `.env.local` and fill in any SMTP account. Until then the form tells people it can't send

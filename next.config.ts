@@ -1,6 +1,15 @@
+import { hostname, networkInterfaces } from 'node:os';
 import type { NextConfig } from 'next';
 
 const dev = process.env.NODE_ENV === 'development';
+
+// The dev server only answers localhost unless told otherwise, and the page never starts without it. Let in this
+// computer's own addresses, so a phone on the same network can open it. Restart after changing networks.
+const ownAddresses = () => [
+  ...Object.values(networkInterfaces()).flatMap((all) => (all ?? []).filter((one) => one.family === 'IPv4').map((one) => one.address)),
+  hostname().toLowerCase(),
+  `${hostname().toLowerCase()}.local`,
+];
 
 // https: images let the Markdown tool preview remote pictures.
 const csp = [
@@ -20,6 +29,7 @@ const config: NextConfig = {
   agentRules: false,
   experimental: { agentUpgrade: false },
   turbopack: { root: __dirname },
+  allowedDevOrigins: dev ? ownAddresses() : undefined,
   headers: async () => [
     {
       source: '/(.*)',
