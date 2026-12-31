@@ -78,7 +78,7 @@ export interface View {
   words: number;
   /** For each sheet: its place on screen in pixels, and how far it is from arriving. */
   sheets: { x: number; y: number; width: number; approach: number }[];
-  /** The same for each folded thing in "What we provide", and whether it's being pointed at. */
+  /** The same for each folded thing in "What we make", and whether it's being pointed at. */
   charms: { x: number; y: number; width: number; approach: number; hover: boolean }[];
   /** The same for the message that folds up, and how far through its steps the reader is. */
   letter: { x: number; y: number; width: number; approach: number; progress: number; steps: number };
@@ -106,7 +106,7 @@ const WATER = {
   uWaterMid: ['#0a4db4', '#0b2f78'],
   uWaterLow: ['#083a94', '#07173a'],
 } as const;
-/** Which stop the first product is at: the surface and "What we provide" come before it. */
+/** Which stop the first product is at: the surface and "What we make" come before it. */
 const FIRST = 2;
 /** Metres the blueprint has to reach to cover everything, the sky included. */
 const PLAN_REACH = 132;

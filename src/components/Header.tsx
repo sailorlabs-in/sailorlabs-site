@@ -9,7 +9,7 @@ export function Header({ settings }: { settings: Setting[] }) {
         <img className="on-dark" src="/brand/sailorlabs-horizontal-color-on-dark.svg" alt="" width="137" height="36" />
       </a>
       <nav aria-label="Main">
-        <a href="#provide">What we provide</a>
+        <a href="#provide">What we make</a>
         <a href="#blogforge">Products</a>
         <a className="spare" href="#projects">Projects</a>
         <a className="roomy" href="#questions">Questions</a>

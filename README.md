@@ -29,9 +29,9 @@ npm run build && npm start
 | `src/sea/rig.ts` | Bones, skin and clips for the two characters: `submarine.ts` and `octopus.ts` |
 | `src/sea/fold.ts` | The sheet that folds into a boat. `letter.ts` turns the folds into a clip that scrolling plays |
 | `src/sea/city.ts` | The city on the seabed, lit in the picked Cyber City theme |
-| `src/lib/offers.ts` | The words in "What we provide" |
+| `src/lib/offers.ts` | The words in "What we make" |
 | `src/lib/questions.ts` | "Good questions". Check answers against the project's README and licence before changing them |
-| `src/lib/message.ts` | The steps in "Follow one message". There has to be one more than there are folds in `fold.ts` |
+| `src/lib/message.ts` | The steps in "A message’s journey". There has to be one more than there are folds in `fold.ts` |
 | `src/lib/music.ts` | The music. It's written in code and played live, so there is no recording and nothing to license |
 | `src/components/Loader.tsx` | The loader. `src/lib/loading.ts` holds its steps |
 | `src/components/DepthLine.tsx` | The rope, the lead and the sonar |

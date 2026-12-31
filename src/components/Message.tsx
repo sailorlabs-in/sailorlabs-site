@@ -6,9 +6,9 @@ export function Message() {
     <section id="message" className="stop message" data-stop aria-labelledby="message-name">
       <div className="hold">
         <div className="copy">
-          <h2 id="message-name">Follow one message</h2>
+          <h2 id="message-name">A message’s journey</h2>
           <p className="does">
-            Our tools lean on each other. Send something in RelayFlow, and Vibe Message is what makes a friend’s phone buzz.
+            Our tools lean on one another. Send a note in RelayFlow, and it is Vibe Message that makes a friend’s phone buzz.
           </p>
           <ol>
             {STEPS.map((s) => (

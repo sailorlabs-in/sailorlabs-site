@@ -5,9 +5,9 @@ import { checkLetter, LIMITS, mailto, type Letter as Words, type Mistakes } from
 type State = 'writing' | 'sending' | 'sent' | 'off' | 'busy' | 'failed';
 
 const TROUBLE: Partial<Record<State, string>> = {
-  off: 'This form can’t send mail yet, so nothing has gone out. Your message is ready to open in your own mail app.',
-  busy: 'That’s a lot of messages from one place. Wait ten minutes, or send it from your own mail app.',
-  failed: 'Your message didn’t go through. Try again, or send it from your own mail app.',
+  off: 'This form cannot send mail yet, so nothing has gone out. Your message is ready to open in your own mail app.',
+  busy: 'Too many messages have arrived in a short time. Please wait ten minutes, or send it from your own mail app.',
+  failed: 'Your message did not go through. Please try again, or send it from your own mail app.',
 };
 
 /** A sheet of paper to write on. Sent, it folds up and sails off. */
@@ -101,7 +101,7 @@ export function Letter({ onSent }: { onSent: () => void }) {
       </form>
       {state === 'sent' && (
         <p className="sent" ref={status} tabIndex={-1}>
-          <strong>Your message is on its way.</strong> We’ll reply to {words.email.trim()}.
+          <strong>Your message is on its way.</strong> We will reply to {words.email.trim()}.
           <button
             type="button"
             className="button small"

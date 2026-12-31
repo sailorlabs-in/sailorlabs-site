@@ -18,12 +18,12 @@ export function checkLetter(input: Record<string, unknown>): { letter: Letter; m
     message: text('message'),
   };
   const mistakes: Mistakes = {};
-  if (!letter.name) mistakes.name = 'Tell us what to call you.';
+  if (!letter.name) mistakes.name = 'Please tell us your name.';
   else if (letter.name.length > LIMITS.name) mistakes.name = `Keep your name under ${LIMITS.name} characters.`;
-  if (!letter.email) mistakes.email = 'We need an address to reply to.';
-  else if (letter.email.length > LIMITS.email || !/^[^\s@<>,;:"()[\]\\]+@[^\s@<>,;:"()[\]\\]+\.[^\s@<>,;:"()[\]\\.]{2,}$/.test(letter.email)) mistakes.email = 'That address doesn’t look complete. It should be like name@example.com.';
-  if (!letter.message) mistakes.message = 'Write a line or two first.';
-  else if (letter.message.length > LIMITS.message) mistakes.message = `That’s ${letter.message.length - LIMITS.message} characters too long.`;
+  if (!letter.email) mistakes.email = 'Please give us an address to reply to.';
+  else if (letter.email.length > LIMITS.email || !/^[^\s@<>,;:"()[\]\\]+@[^\s@<>,;:"()[\]\\]+\.[^\s@<>,;:"()[\]\\.]{2,}$/.test(letter.email)) mistakes.email = 'That address looks incomplete. It should resemble name@example.com.';
+  if (!letter.message) mistakes.message = 'Please write a line or two first.';
+  else if (letter.message.length > LIMITS.message) mistakes.message = `Your message is ${letter.message.length - LIMITS.message} characters too long.`;
   return { letter, mistakes };
 }
 

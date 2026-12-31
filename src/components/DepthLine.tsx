@@ -5,9 +5,9 @@ import type { Sea } from '../sea/scene';
 
 const STOPS = [
   ['top', 'Surface'],
-  ['provide', 'What we provide'],
+  ['provide', 'What we make'],
   ...PRODUCTS.map((p) => [p.id, p.name]),
-  ['projects', 'More projects'],
+  ['projects', 'Smaller works'],
   ['questions', 'Questions'],
   ['message', 'One message'],
   ['contact', 'Contact'],

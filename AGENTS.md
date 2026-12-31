@@ -43,8 +43,9 @@ Run `typecheck`, `test` and `build` before you call a change done. There is no l
 **Truth.** Every claim on the page can be checked against the product itself. Don't invent features, numbers, prices, users or
 quotes. Check answers in `questions.ts` against each project's README and licence. SailorScaler was removed on purpose: don't bring it back.
 
-**Words.** Plain, short, sentence case. No small label above a heading, no all-caps, no arrows on the ends of links, no em dashes,
-no "A · B · C" strings. Say what a thing does. Code comments follow the same voice, and say why, not what.
+**Words.** Elegant and professional, in the quiet voice of a well-written novel, yet short and clear. No contractions in the prose.
+Buttons, settings and errors stay plain. Sentence case. No small label above a heading, no all-caps, no arrows on the ends of links,
+no em dashes, no "A · B · C" strings. Say what a thing does. Code comments are plain and short, and say why, not what.
 
 **The page works without the scene.** Every word and link is real HTML. Keep it usable with:
 

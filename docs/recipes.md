@@ -7,9 +7,9 @@ Every file to touch for common changes. Run `npm run typecheck`, `npm test` and 
 | Words | File |
 | :-- | :-- |
 | Products and side projects | `src/lib/products.ts` |
-| "What we provide" | `src/lib/offers.ts` |
+| "What we make" | `src/lib/offers.ts` |
 | "Good questions" | `src/lib/questions.ts`. Check the project's README and licence first |
-| "Follow one message" steps | `src/lib/message.ts`. There must be one more step than `FOLDS` in `src/sea/fold.ts` |
+| "A message’s journey" steps | `src/lib/message.ts`. There must be one more step than `FOLDS` in `src/sea/fold.ts` |
 | Contact address | `src/lib/contact.ts` |
 | Headline, side projects intro, contact intro, footer | `src/components/Site.tsx` |
 | Page title and description | `src/app/layout.tsx` |
