@@ -1,6 +1,6 @@
 import { OFFERS } from '../lib/offers';
 
-/** What SailorLabs provides. The scene floats a folded paper thing in each .charm. */
+/** What SailorLabs provides. The scene floats a small model in each .charm. */
 export function Provide() {
   return (
     <section id="provide" className="stop provide" data-stop aria-labelledby="provide-name">

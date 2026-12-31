@@ -1,4 +1,4 @@
-import type { Charm } from '../sea/paper';
+import type { Charm } from '../sea/charms';
 import { GITHUB } from './products';
 
 export interface Offer {

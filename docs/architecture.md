@@ -9,14 +9,16 @@ Site.tsx            state: still, music, jump, blueprint, theme
  ├─ Header ─ Settings
  ├─ Stage.tsx ───── bridge ─────> createSea()  src/sea/scene.ts
  ├─ <main>          sections with data-stop         ├─ life.ts       animals and plants
- ├─ DepthLine.tsx   rope and sonar                  ├─ submarine.ts  octopus.ts   (rig.ts)
- └─ Loader.tsx      progress                        ├─ city.ts       letter.ts (fold.ts)
-                                                    └─ shaders.ts    waves.ts  paper.ts
+ ├─ DepthLine.tsx   rope and sonar                  ├─ submarine.ts  octopus.ts  seal.ts   (rig.ts)
+ └─ Loader.tsx      progress                        ├─ shore.ts      islands, rocks, sails, whale
+                                                    ├─ flask.ts      the message (scroll.ts)
+                                                    ├─ city.ts       charms.ts  mooring.ts
+                                                    └─ shaders.ts    waves.ts   paper.ts
 ```
 
 **The page owns the words, the links and the layout. The scene owns the picture.** The scene never touches the DOM, apart from its canvas.
 Each frame it calls `view()`, which `Stage.tsx` fills by measuring the page: how far along the route we are, and where on screen each
-empty `.slot`, `.charm` and `.desk` box is. The scene then hangs a product sheet, a folded paper thing or the message over that box.
+empty `.slot`, `.charm` and `.desk` box is. The scene then hangs a product sheet, a small model or the message over that box.
 So layout stays in CSS, and the 3D follows it.
 
 `createSea` returns the functions the page may call: `steer`, `release`, `setStill`, `blueprint`, `dress`, `reprint`, `answer`, `send`, `readings`,
@@ -63,15 +65,16 @@ CSS and components read these, so changing one changes both.
 ## Scrolling
 
 `scrollByTicks()` in `ticks.ts` catches the wheel, Page Up, Page Down and Space, and glides to the next `Spot`. `spots()` in `Stage.tsx` lists them.
-A section taller than the screen gets more than one. The message stop has `plays`, so it folds its boat by itself after you arrive.
+A section taller than the screen gets more than one. The message stop has `plays`, so its story runs by itself after you arrive.
 Inside a spot nothing on screen changes, so `edgeOf()` starts the trip from its edge. Without that, every trip begins with a pause and then rushes.
 `createPushes()` tells a new push from the long tail a trackpad sends. Touch, the scrollbar and the arrow keys scroll as usual.
 
 ## One frame
 
-`draw()` in `scene.ts`, in order: move the camera (`travel`), hang the sheets, float the charms, hold the letter, place the submarine (`escort`),
-step the octopus and the city, dim what's beside the words (`hush`), sail the boats, move the animals (`life.show`, then `life.flee`), draw the boats'
-reflections, render. The submarine has to come before the animals, because they steer round it.
+`draw()` in `scene.ts`, in order: move the camera (`travel`), hang the sheets, float the charms, hold the message (`holdMessage`), place the submarine (`escort`),
+step the octopus and the city, dim what's beside the words (`hush`), sail the boats, show the coast, move the animals (`life.show`, then `life.flee`), draw the
+reflections of the boats and the coast, render. The submarine, the sheets and the message have to come before the animals, because they steer round them.
+While the view holds still, the reflections are drawn every other frame.
 
 `still` passes `dt = 0`, and the loop only draws when something changes.
 
@@ -82,13 +85,28 @@ reflections, render. The submarine has to come before the animals, because they 
 - `HOMES` in `stops.ts` says which stop each school belongs to, in metres to the right, up and away from the camera there. Move the stop
   and its animals follow.
 - `skins.ts` draws scales, shell plates, hide and coral, worked out in the shader. `HIDE` lists the kinds.
-- `shy.ts` moves them off their path. Pushes go through springs, so they glide.
+- `shy.ts` moves them off their path. Pushes go through springs, so they glide. `keepApart` gives any two that come close a little more room,
+  and `keepOut` takes everybody round the submarine, the octopus, the message and the charms, and behind the sheets. `obstacles()` in `scene.ts`
+  lists those each frame. `crowd.test.ts` plays every stop and fails if anybody touches anybody.
+- `settle()` in `life.ts` gives the water each school needs. The city lowers its towers there, and kelp is planted elsewhere.
 - The submarine keeps to a place on screen, not in the sea. `seatAt()` gives that place for any point on the route, and springs in `submarine.ts` smooth it.
-- `rig.ts` gives the submarine and the octopus bones, skin and animation clips, played by three's `AnimationMixer`.
+- `rig.ts` gives the submarine, the octopus and the seal bones, skin and animation clips, played by three's `AnimationMixer`.
+
+## The surface
+
+- `shore.ts` builds what stands round the open sea: islands, rocks, hills and sails by day, and a whale's tail by night. Each part says what it's made of
+  (`KIND`), and the shader draws sand, grass, stone, bark or leaves to match. Rock close to the camera gets a finer texture, read from a block of noise made at the start.
+- `seal.ts` is the seal on the rock. Its clips are `rest` and `call`. It calls now and then, or when it's clicked.
+- `mooring.ts` says where the boats and the submarine lie at night, and how much room each takes. A test checks that nobody's berth touches another's.
+
+## The message
+
+`flask.ts` tells it in one go, from 0 to 1: a letter rolls up, drops into a flask and is corked, everybody's float lights up, and sparks carry it to the one who
+was away. `scroll.ts` has the sums: how paper rolls, and which beat of the story the reader has reached.
 
 ## Keeping it fast
 
-The scene measures its frame rate. Below 42 it draws fewer pixels, down to 0.8 per CSS pixel, and above 57 it goes back up. Above and under
+The scene measures its frame rate. Below 42 it draws fewer pixels, down to 0.9 per CSS pixel, and above 57 it goes back up. Above and under
 water are judged separately, and each stop starts afresh. `warm()` compiles every shader and draws each stop once behind the loader, so nothing
 stutters on the way down. Something that's hidden at first must still be drawn there, or it will stutter when it appears.
 

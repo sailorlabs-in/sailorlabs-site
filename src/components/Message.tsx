@@ -1,6 +1,6 @@
 import { MESSAGE_LINKS, STEPS } from '../lib/message';
 
-/** One message, start to finish. The scene folds a sheet of paper in .desk, one fold for each step you scroll through. */
+/** One message, start to finish. The scene shows it in .desk: a letter in a flask, one part of its story for each step you scroll through. */
 export function Message() {
   return (
     <section id="message" className="stop message" data-stop aria-labelledby="message-name">

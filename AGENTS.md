@@ -76,12 +76,13 @@ Commit or push only when asked.
 - **Scratch vectors.** `scene.ts` reuses objects such as `spot` and `shown` to avoid making garbage every frame. A helper that writes
   to one its caller is still using breaks things silently. That once broke click bubbles.
 - **Arms, plants and the city sit on `seabed(x, z)`**, not on `BED`. `BED` is only the average depth.
-- **Nothing may pass through the submarine.** Animals go through `createShy`, which steers them round it. Folded paper bends round
-  `uBoat`. New things that move near the camera need one or the other.
-- **The submarine has no face.** Portholes only, no eyes and no mouth. The owner chose this look from a picture.
+- **Nothing may pass through anything.** Animals go through `createShy`, `keepApart` and `keepOut`, which steer them round each other and round what
+  `obstacles()` in `scene.ts` lists. The paper round a sheet bends round `uBoat`. New solid things go in `obstacles()`. `crowd.test.ts` checks it.
+- **The submarine has no face.** Portholes only, no eyes and no mouth. The owner chose this look from a picture. Its front is a small, round dome of sky blue
+  glass, closed at the tip. Don't make it long, pointed or the colour of cream.
 - **`isStill.current` and `jumps.current` in `Stage.tsx` are refs on purpose.** Its big effect must not run again when a setting changes, or
   the whole scene is rebuilt.
-- **`shaders.ts`, `life-shaders.ts` and `skins.ts` are GLSL inside strings.** TypeScript can't check them. A mistake only shows in the
+- **`shaders.ts`, `life-shaders.ts`, `skins.ts`, `shore.ts`, `flask.ts` and `charms.ts` have GLSL inside strings.** TypeScript can't check them. A mistake only shows in the
   browser console, so open the page after editing one.
 - **Next.js here is newer than most training data.** Its docs are in `node_modules/next/dist/docs`. Check there before using an API from memory.
   three.js is the same: check `node_modules/three/src`.
@@ -91,7 +92,7 @@ Commit or push only when asked.
 Tests cover the maths, not the picture. For anything you can see, run the site and check:
 
 1. Scroll from top to bottom and back, one tick at a time. Each section settles with its words clear.
-2. Click open water: bubbles. Click the submarine and the octopus: they react. Move the pointer through the fish: they glide away, no jumps.
+2. Click open water: bubbles. Click the submarine, the octopus and the seal: they react. Move the pointer through the fish: they glide away, no jumps.
 3. In Settings, turn off Motion, then Scroll jump. Turn on Blueprint.
 4. Repeat at about 390 × 844.
 5. The console has no errors.

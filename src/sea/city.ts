@@ -12,6 +12,7 @@ import {
   type IUniform,
   type Scene,
 } from 'three';
+import type { Range } from './life';
 import { noise, plan, quiet, water } from './shaders';
 
 /** The colours a theme lends the city: its editor background, then three of its bracket colours. */
@@ -152,6 +153,8 @@ export function createCity(scene: Scene, shared: Record<string, IUniform>, floor
 
   const plots: number[] = [];
   const rises: number[] = [];
+  /** Which blocks make up each tower, and how high it is in all. */
+  const built: { from: number; to: number; high: number; x: number; z: number; wide: number }[] = [];
   let towers = 0;
   for (let col = -8; col <= 8; col++) {
     for (let row = 0; row < 8; row++) {
@@ -163,6 +166,7 @@ export function createCity(scene: Scene, shared: Record<string, IUniform>, floor
       let [wide, deep] = [2 + Math.random() * 1.5, 2 + Math.random() * 1.5];
       let high = (5 + Math.random() * 8 + row * 0.75) * (Math.random() < 0.14 ? 1.45 : 1);
       let foot = floor - 0.8;
+      const [from, broad] = [rises.length / 3, Math.max(wide, deep)];
       const own = Math.random();
       // Each tier stands on the one below, a little narrower.
       for (let tier = 0; tier < 1 + Math.floor(Math.random() * 3); tier++) {
@@ -176,7 +180,9 @@ export function createCity(scene: Scene, shared: Record<string, IUniform>, floor
       if (own > 0.6) {
         plots.push(x, z, 0.09, 0.09);
         rises.push(foot, 1.6 + own, own);
+        foot += 1.6 + own;
       }
+      built.push({ from, to: rises.length / 3, high: foot - floor + 0.8, x, z, wide: broad / 2 });
     }
   }
   const box = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -185,7 +191,8 @@ export function createCity(scene: Scene, shared: Record<string, IUniform>, floor
   geometry.setAttribute('position', box.getAttribute('position'));
   geometry.setAttribute('normal', box.getAttribute('normal'));
   geometry.setAttribute('plot', new InstancedBufferAttribute(new Float32Array(plots), 4));
-  geometry.setAttribute('rise', new InstancedBufferAttribute(new Float32Array(rises), 3));
+  const rise = new InstancedBufferAttribute(new Float32Array(rises), 3);
+  geometry.setAttribute('rise', rise);
   geometry.instanceCount = plots.length / 4;
   const blocks = new Mesh(geometry, new ShaderMaterial({ vertexShader: towerVertex, fragmentShader: towerFragment, uniforms: { ...shared, ...colours } }));
 
@@ -219,6 +226,22 @@ export function createCity(scene: Scene, shared: Record<string, IUniform>, floor
   return {
     all,
     towers,
+    /** Lowers any tower that would stand in the water somebody swims in. */
+    clear(ranges: readonly Range[]) {
+      const base = floor - 0.8;
+      for (const t of built) {
+        let most = t.high;
+        for (const r of ranges) {
+          const inside = ((t.x - r.x) / (r.wide + t.wide)) ** 2 + ((t.z - r.z) / (r.deep + t.wide)) ** 2 < 1;
+          if (inside && r.high > base) most = Math.min(most, Math.max(1.5, r.low - base));
+        }
+        for (let i = t.from; i < t.to; i++) {
+          rise.setX(i, base + ((rises[i * 3] - base) * most) / t.high);
+          rise.setY(i, (rises[i * 3 + 1] * most) / t.high);
+        }
+      }
+      rise.needsUpdate = true;
+    },
     show(eyeY: number) {
       blocks.visible = traffic.visible = eyeY < -21;
     },

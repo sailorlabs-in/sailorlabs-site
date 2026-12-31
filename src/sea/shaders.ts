@@ -250,7 +250,18 @@ void main() {
   vec3 white = mix(vec3(0.93, 0.97, 1.0), vec3(0.3, 0.42, 0.66), uNight);
   c = mix(c, white, clamp(foam, 0.0, 1.0) * froth * 0.8);
 
-  c = mix(c, uHaze, smoothstep(30.0, 125.0, dist) * 0.96);
+  // At night the water glows where it's stirred, as it does when it's full of plankton.
+  if (uNight > 0.5 && dist < 60.0) {
+    vec2 cell = floor(p * 7.0);
+    float wink = 0.5 + 0.5 * sin(uTime * (0.8 + 1.6 * hash(cell + 5.0)) + hash(cell) * 40.0);
+    float drift = smoothstep(0.52, 0.78, noise(p * 0.34 + uTime * 0.03));
+    float spark = smoothstep(0.32, 0.0, length(fract(p * 7.0) - 0.3 - 0.4 * vec2(hash(cell + 1.7), hash(cell + 8.3)))) * step(0.82, hash(cell + 2.9)) * wink * wink;
+    float far = exp(-dist * 0.05);
+    c += vec3(0.16, 0.85, 0.95) * (drift * (0.09 + 0.12 * crest) + spark * (0.25 + drift) * 0.9 + clamp(foam, 0.0, 1.0) * froth * 0.35) * far;
+  }
+
+  // By day the horizon stays a line of blue. At night it melts into the sky.
+  c = mix(c, uHaze, smoothstep(30.0, 150.0, dist) * mix(0.62, 0.96, uNight));
   gl_FragColor = vec4(planned(c, swell, dist), 1.0);
   #include <colorspace_fragment>
 }`;
@@ -271,6 +282,7 @@ uniform float uNight;
 uniform vec3 uLightDir;
 uniform vec3 uLightColor;
 uniform vec3 uSkyTop;
+uniform vec3 uZenith;
 uniform vec3 uHaze;
 uniform vec3 uEye;
 varying vec3 vDir;
@@ -281,21 +293,27 @@ ${plan}
 ${rays}
 ${lens}
 
-/** How deep into a heap of cloud a point is. Flat underneath, billowing on top. */
-float heap(vec2 p, float n) {
+/** Where a heap of cloud can be: flat underneath, billowing on top. */
+float heapBody(vec2 p, float n) {
+  float towns = noise(vec2(p.x * 0.55 + n * 9.0, 2.0 + n)) * 0.75 + 0.12;
+  // The undersides are level, but not ruled.
+  float base = 0.24 + n * 0.8 + (noise(vec2(p.x * 2.6 + n * 7.0, 4.0)) - 0.5) * 0.3 + (noise(vec2(p.x * 8.0, 6.0)) - 0.5) * 0.08;
+  float top = base + 0.3 + towns * 2.5;
+  float shape = smoothstep(base - 0.1, base + 0.16, p.y) * (1.0 - smoothstep(base + 0.1, top, p.y));
+  return shape * 0.74 - 1.06 + (towns - 0.5) * 0.62;
+}
+/** How deep into it a point is. Each layer adds smaller billows to the last. */
+float heap(vec2 p, float n, int layers) {
   float lump = 0.0;
   float size = 0.5;
   vec2 q = p * vec2(1.0, 1.15);
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 7; i++) {
+    if (i >= layers) break;
     lump += size * (1.0 - abs(noise(q + n * 17.0) * 2.0 - 1.0));
     q = mat2(1.7, 1.1, -1.1, 1.7) * q + 3.7;
-    size *= 0.5;
+    size *= 0.52;
   }
-  float towns = noise(vec2(p.x * 0.55 + n * 9.0, 2.0 + n));
-  float base = 0.32 + n * 0.85;
-  float top = base + 0.35 + towns * 2.3;
-  float shape = smoothstep(base - 0.06, base + 0.1, p.y) * (1.0 - smoothstep(base + 0.1, top, p.y));
-  return lump * 0.75 + shape * 0.72 - 1.02 + (towns - 0.5) * 0.35;
+  return lump * 0.75 + heapBody(p, n);
 }
 
 void main() {
@@ -315,25 +333,39 @@ void main() {
 
   // Clouds lie on a flat layer, so they bunch up toward the horizon.
   vec2 q = d.xz / (up + 0.16);
-  float cloud = fbm(q * 1.1 + vec2(uTime * 0.012, 0.0));
+  float cloud = uNight < 0.5 ? 0.0 : fbm(q * 1.1 + vec2(uTime * 0.012, 0.0));
   cloud = smoothstep(0.46, 0.8, cloud) * smoothstep(0.015, 0.12, up);
 
   if (uNight < 0.5) {
-    c = mix(c, vec3(1.0), cloud * 0.55);
+    // Deeper blue overhead, and paler round the sun.
+    c = mix(c, uZenith, smoothstep(0.12, 0.75, up) * 0.55);
+    // High ice cloud, combed out by the wind.
+    vec2 comb = mat2(0.94, 0.34, -0.34, 0.94) * q;
+    vec2 strand = vec2(comb.x * 0.55, comb.y * 3.4) + vec2(uTime * 0.008, noise(q * 0.9) * 1.3);
+    float wisp = noise(strand) * 0.52 + noise(strand * vec2(1.9, 2.3) + 5.0) * 0.28 + noise(strand * vec2(3.2, 5.9) + 9.0) * 0.17;
+    c = mix(c, vec3(1.0), smoothstep(0.42, 0.85, wisp) * smoothstep(0.08, 0.3, up) * 0.62);
     // The sun, and its glow through the haze.
     c = mix(c, uLightColor, pow(near, 60.0) * 0.55 + pow(near, 8.0) * 0.28);
     // Fair-weather clouds piled up behind the horizon, nearer ones drifting faster.
-    vec3 shaded = mix(uSkyTop, vec3(0.62, 0.72, 0.88), 0.55);
+    vec3 shaded = mix(uSkyTop, vec3(0.50, 0.60, 0.78), 0.62);
+    float round_ = atan(d.x, -d.z);
+    vec2 sunwards = normalize(vec2(atan(uLightDir.x, -uLightDir.z) - round_, (uLightDir.y - d.y) * 1.4) + 0.001) * vec2(0.17, 0.24);
     for (int i = 0; i < 2; i++) {
       float n = float(i);
-      vec2 at = vec2(atan(d.x, -d.z) * (3.4 - n * 1.1) + uTime * (0.006 + n * 0.007) + n * 5.3, up * (9.5 - n * 3.4));
-      float body = heap(at, n);
-      float edge = smoothstep(0.0, 0.16, body);
-      // Compare with a point nearer the sun: less cloud there means this side is lit.
-      float lit = clamp(0.62 + (body - heap(at + vec2(0.16, 0.22), n)) * 2.1, 0.0, 1.0);
-      vec3 puff = mix(shaded, vec3(1.0, 0.995, 0.98), lit);
-      puff = mix(puff, uHaze, 0.45 * exp(-up * 14.0));
-      c = mix(c, puff, edge * (0.94 - n * 0.12));
+      vec2 at = vec2(round_ * (4.6 - n * 1.3) + uTime * (0.004 + n * 0.005) + n * 5.3, up * (13.0 - n * 3.9));
+      // Most of the sky has none, so look there before working out the billows.
+      if (heapBody(at, n) < -0.7) continue;
+      float body = heap(at, n, 7);
+      if (body <= 0.0) continue;
+      // Compare with points nearer the sun: less cloud there means this side is lit.
+      float lit = clamp(0.6 + (body - heap(at + sunwards, n, 5)) * 2.3, 0.0, 1.0);
+      // Crisp on the sunny side and soft underneath, where a hard rim looks cut out.
+      float edge = smoothstep(0.0, mix(0.42, 0.1, lit), body);
+      vec3 puff = mix(shaded, vec3(1.0, 0.985, 0.95), lit);
+      // Light comes through where it's thin, most of all in front of the sun.
+      puff += uLightColor * lit * (1.0 - smoothstep(0.0, 0.2, body)) * (0.1 + 0.5 * pow(near, 12.0));
+      puff = mix(puff, uHaze, (0.62 - n * 0.16) * exp(-up * 9.0));
+      c = mix(c, puff, edge * (0.97 - n * 0.05));
     }
     c += uLightColor * smoothstep(0.9988, 0.9995, dot(d, uLightDir)) * 0.6;
   } else {
@@ -343,6 +375,25 @@ void main() {
     vec2 spot = vec2(hash(cell + 7.1), hash(cell + 3.7)) * 0.7 + 0.15;
     float star = smoothstep(0.11, 0.0, length(fract(grid) - spot)) * step(0.955, seed);
     c += star * vec3(0.7, 0.82, 1.0) * (0.35 + 0.65 * hash(cell + 1.3)) * smoothstep(0.05, 0.25, up);
+    // The Milky Way: a leaning band, brightest along its middle and broken up by dust.
+    float across = dot(d, normalize(vec3(0.62, 0.5, 0.42))) - 0.16;
+    float band = exp(-across * across * 26.0) * smoothstep(0.06, 0.4, up);
+    float dust = fbm(d.xy * 6.5 + 11.0);
+    c += vec3(0.42, 0.52, 0.86) * band * smoothstep(0.3, 0.8, dust) * 0.42;
+    vec2 fine = d.xy / max(-d.z, 0.2) * 210.0;
+    c += step(0.93, hash(floor(fine))) * smoothstep(0.34, 0.0, length(fract(fine) - 0.5)) * band * vec3(0.75, 0.85, 1.0) * 0.6;
+    // Now and then a star falls.
+    float turn = floor(uTime / 7.0);
+    float fall = fract(uTime / 7.0) * 7.0;
+    if (fall < 0.9) {
+      vec2 sky = d.xy / max(-d.z, 0.2);
+      vec2 start = vec2(hash(vec2(turn, 1.0)) * 1.1 - 0.35, 0.42 + 0.22 * hash(vec2(turn, 2.0)));
+      vec2 way = normalize(vec2(hash(vec2(turn, 3.0)) - 0.5, -0.42));
+      vec2 rel = sky - start - way * fall * 0.55;
+      float back = dot(rel, -way);
+      float beside = length(rel + way * back);
+      c += vec3(0.85, 0.93, 1.0) * smoothstep(0.0022, 0.0, beside) * step(0.0, back) * exp(-back * 16.0) * sin(3.1416 * fall / 0.9);
+    }
     c = mix(c, uHaze * 1.25, cloud * 0.45);
 
     float angle = acos(clamp(dot(d, uLightDir), -1.0, 1.0));
@@ -517,14 +568,16 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-/** Pages, envelopes, bells and speech bubbles, circling the sheet they came out of. */
+/** Pages, envelopes, bells and speech bubbles, going round the edge of the sheet they came out of. They stay in front of it, so none cuts through it. */
 export const tokenVertex = /* glsl */ `
 attribute vec3 bary;
 attribute vec4 seed;
 attribute vec3 tint;
 uniform float uTime;
 uniform vec3 uAt; // middle of the sheet, seen from the camera
-uniform vec2 uReach;
+uniform vec4 uTurn; // and how it's turned
+uniform vec2 uReach; // half its width and height
+uniform float uLift; // how far its creases stand out
 uniform float uText; // which side the words are on: -1 left, 1 right, 0 underneath
 uniform float uOut; // 0 still inside, 1 circling
 uniform float uSize;
@@ -533,44 +586,41 @@ varying vec3 vView;
 varying vec3 vBary;
 varying vec3 vTint;
 ${spin}
+/** A place on the edge of a box, going round it at an even pace. */
+vec2 edge(float k, vec2 h) {
+  float s = fract(k) * 4.0 * (h.x + h.y);
+  if (s < 2.0 * h.x) return vec2(s - h.x, h.y);
+  s -= 2.0 * h.x;
+  if (s < 2.0 * h.y) return vec2(h.x, h.y - s);
+  s -= 2.0 * h.y;
+  if (s < 2.0 * h.x) return vec2(h.x - s, -h.y);
+  return vec2(-h.x, s - 2.0 * h.x - h.y);
+}
 void main() {
   float mine = clamp(uOut * 1.9 - abs(seed.w) * 0.9, 0.0, 1.0);
   mine = mine * mine * (3.0 - 2.0 * mine);
-  float a = seed.x * 6.2832 + uTime * 0.3 + (1.0 - mine) * 2.5;
-  // They keep to the edges, so the picture stays readable.
-  float lane = (seed.y < 0.0 ? -1.0 : 1.0) * (0.62 + 0.4 * abs(seed.y));
-  if (uText == 0.0) lane = 0.35 + 0.5 * abs(seed.y);
+  // They keep to the edges, so the picture stays readable. Averaging a few steps rounds the corners.
+  float at = seed.x + uTime * 0.022 - (1.0 - mine) * 0.4;
+  vec2 ring = vec2(0.0);
+  for (int i = -2; i <= 2; i++) ring += edge(at + float(i) * 0.022, uReach + vec2(0.14)) * 0.2;
   // Give the words room.
-  float across = cos(a) * uReach.x;
-  if (across * uText > 0.0) across *= 0.76;
-  vec3 ring = vec3(across, lane * uReach.y + sin(a + seed.z * 3.0) * uReach.y * 0.22, sin(a) * 1.5 + 0.25);
+  if (ring.x * uText > 0.0) ring.x *= 0.86;
+  if (uText == 0.0 && ring.y < 0.0) ring.y *= 0.8;
+  float lift = uLift + uSize * 1.45 + sin(uTime * 0.8 + seed.x * 40.0) * 0.05;
+  vec3 place = vec3(ring * mine, lift * smoothstep(0.0, 0.25, mine));
+  place += 2.0 * cross(uTurn.xyz, cross(uTurn.xyz, place) + uTurn.w * place);
   vec3 p = spin(position, normalize(vec3(seed.z, 1.0, seed.y * 0.6)), sin(uTime * 0.7 + seed.x * 30.0) * 0.75 + (1.0 - mine) * 9.0);
   p = spin(p, vec3(0.0, 0.0, 1.0), seed.z * 0.5 + sin(uTime * 0.9 + seed.y * 20.0) * 0.16);
   // Flow round the submarine, never through it.
-  vec3 middle = uAt + ring * mine;
+  vec3 middle = uAt + place;
   vec3 off = middle - uBoat.xyz;
   float gap = max(length(off), 0.001);
   middle += off / gap * (pow(gap * gap * gap + uBoat.w * uBoat.w * uBoat.w, 1.0 / 3.0) - gap) * mine;
-  vec3 view = middle + p * uSize * (0.75 + 0.5 * abs(seed.w)) * smoothstep(0.0, 0.35, mine);
+  vec3 view = middle + p * uSize * (0.75 + 0.5 * abs(seed.w)) * smoothstep(0.12, 0.6, mine);
   vView = view;
   vBary = bary;
   vTint = tint;
   gl_Position = projectionMatrix * vec4(view, 1.0);
-}`;
-
-/** The big folded things beside each part of what we provide. Coloured by tokenFragment. */
-export const charmVertex = /* glsl */ `
-attribute vec3 bary;
-uniform vec3 uTint;
-varying vec3 vView;
-varying vec3 vBary;
-varying vec3 vTint;
-void main() {
-  vec4 view = modelViewMatrix * vec4(position, 1.0);
-  vView = view.xyz;
-  vBary = bary;
-  vTint = uTint;
-  gl_Position = projectionMatrix * view;
 }`;
 
 export const tokenFragment = /* glsl */ `

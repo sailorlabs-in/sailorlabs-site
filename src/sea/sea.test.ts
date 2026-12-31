@@ -5,12 +5,13 @@ import { PRODUCTS, PROJECTS } from '../lib/products';
 import { MESSAGE_LINKS, STEPS } from '../lib/message';
 import { QUESTIONS } from '../lib/questions';
 import { createPushes, edgeOf, spotAfter } from '../lib/ticks';
-import { FOLDS, foldAt, foldsAt, sheetPlaces } from './fold';
 import { createFrameMeter } from './frame-meter';
 import { approach, poseAt, routeAt, type Pose } from './journey';
 import * as creatures from './creatures';
-import { CHARMS, foldBoat, pleat, PLEATS, TOKENS } from './paper';
+import { CHARMS } from './charms';
+import { foldBoat, pleat, PLEATS, TOKENS } from './paper';
 import { BED, SAND, seabed } from './sand';
+import { BEATS, beatAt, paperPlaces, rollAt, storyAt } from './scroll';
 import { createShy } from './shy';
 import { HOMES, placeOf, posesFor, seatAt, STOPS } from './stops';
 import { settle } from './submarine';
@@ -54,7 +55,7 @@ describe('paper', () => {
   });
 
   it('every body is made of whole triangles', () => {
-    for (const shape of [foldBoat(), ...Object.values(TOKENS).map((fold) => fold()), ...Object.values(CHARMS).map((fold) => fold()), ...Object.values(creatures).map((make) => make())]) {
+    for (const shape of [foldBoat(), ...Object.values(TOKENS).map((fold) => fold()), ...Object.values(CHARMS).flatMap((make) => make().map((piece) => piece.shape)), ...Object.values(creatures).map((make) => make())]) {
       expect(shape.length).toBeGreaterThan(0);
       expect(shape.length % 9).toBe(0);
       expect(shape.every(Number.isFinite)).toBe(true);
@@ -63,6 +64,7 @@ describe('paper', () => {
 });
 
 describe('the message', () => {
+  const places = paperPlaces();
   const sides = (shape: Float32Array) =>
     Array.from({ length: shape.length / 9 }, (_, t) =>
       [0, 1, 2].map((v) => {
@@ -71,31 +73,27 @@ describe('the message', () => {
       }),
     ).flat();
 
-  it('folds without stretching the paper, until it is pulled open', () => {
-    const flat = sides(foldAt(0));
-    for (const t of [0.3, 0.5, 1, 1.4, 2, 2.5, 3]) sides(foldAt(t)).forEach((long, i) => expect(Math.abs(long - flat[i])).toBeLessThan(0.05));
-  });
-
-  it('gets smaller with each fold and never jumps', () => {
-    const tall = (t: number) => {
-      const ys = foldAt(t).filter((_, i) => i % 3 === 1);
-      return Math.max(...ys) - Math.min(...ys);
-    };
-    expect(tall(1)).toBeCloseTo(tall(0) / 2);
-    expect(tall(3)).toBeLessThan(tall(2));
-    for (let t = 0; t < FOLDS; t += 0.02) {
-      const [a, b] = [foldAt(t), foldAt(t + 0.02)];
-      a.forEach((v, i) => expect(Math.abs(v - b[i])).toBeLessThan(0.3));
+  it('rolls up without stretching the paper, and never jumps', () => {
+    const flat = sides(rollAt(0, places));
+    for (const k of [0.2, 0.5, 0.8, 1]) expect(Math.max(...sides(rollAt(k, places)).map((long, i) => Math.abs(long - flat[i])))).toBeLessThan(0.02);
+    for (let k = 0; k < 1; k += 0.01) {
+      const [a, b] = [rollAt(k, places), rollAt(k + 0.01, places)];
+      expect(a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0)).toBeLessThan(0.05);
     }
-    expect(foldAt(0).length / 3).toBe(sheetPlaces().length / 2);
   });
 
-  it('has one step for the flat sheet and one for every fold', () => {
-    expect(STEPS).toHaveLength(FOLDS + 1);
-    expect(foldsAt(0, STEPS.length)).toBe(0);
-    expect(foldsAt(0.199, STEPS.length)).toBe(0);
-    expect(foldsAt(0.59, STEPS.length)).toBe(2);
-    expect(foldsAt(1, STEPS.length)).toBe(FOLDS);
+  it('is rolled small enough for the neck of the flask before it goes in', () => {
+    const dropping = [...Array(400).keys()].map((i) => (i / 400) * BEATS).find((t) => storyAt(t).drop > 0.02)!;
+    const roll = rollAt(storyAt(dropping).roll, places);
+    for (let i = 0; i < roll.length; i += 3) expect(Math.hypot(roll[i], roll[i + 2])).toBeLessThan(0.33);
+  });
+
+  it('has one step for reading the letter and one for every change', () => {
+    expect(STEPS).toHaveLength(BEATS + 1);
+    expect(beatAt(0, STEPS.length)).toBe(0);
+    expect(beatAt(0.199, STEPS.length)).toBe(0);
+    expect(beatAt(0.59, STEPS.length)).toBe(2);
+    expect(beatAt(1, STEPS.length)).toBe(BEATS);
   });
 });
 
@@ -191,7 +189,7 @@ describe('shy fish', () => {
       const { x, w } = pointer(t);
       const length = Math.hypot(x, 6);
       const before = shy.strayed[0];
-      shy.step(1 / fps, { eye, scare: { x: x / length, y: 0, z: -6 / length, w }, boat: null }, home);
+      shy.step(1 / fps, { eye, scare: { x: x / length, y: 0, z: -6 / length, w }, balls: [] }, home);
       jump = Math.max(jump, Math.abs(shy.strayed[0] - before));
       furthest = Math.max(furthest, Math.abs(shy.strayed[0]));
     }
@@ -210,7 +208,7 @@ describe('shy fish', () => {
       let nearest = 9;
       for (let t = -3; t < 3; t += 1 / 60) {
         const boat = { x: 0.02 + t * speed, y: 0.01, z: -6 };
-        shy.step(1 / 60, { eye, scare: { x: 0, y: 0, z: 1, w: 0 }, boat }, home);
+        shy.step(1 / 60, { eye, scare: { x: 0, y: 0, z: 1, w: 0 }, balls: [{ ...boat, r: 0 }] }, home);
         nearest = Math.min(nearest, Math.hypot(0.02 + shy.strayed[0] - boat.x, shy.strayed[1] - boat.y, shy.strayed[2] - 6 - boat.z));
       }
       expect(nearest).toBeGreaterThan(1.2 * 0.69);

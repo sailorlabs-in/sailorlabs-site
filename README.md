@@ -22,16 +22,18 @@ npm run build && npm start
 | `src/sea/scene.ts` | The 3D world: colours, boats, sheets and the frame loop |
 | `src/sea/shaders.ts` | How water, sky and paper are drawn |
 | `src/sea/paper.ts` | Folded things: the boat, the sheets, what comes out of them |
+| `src/sea/charms.ts` | The small models beside "What we make" |
+| `src/sea/shore.ts` | What stands round the open sea: islands, rocks, sails, and a whale at night |
 | `src/sea/stops.ts` | Where the camera holds still at each section, and which animals live there. Add a section here and give it animals |
 | `src/sea/life.ts` | The animals and plants. `creatures.ts` has their bodies, `skins.ts` their scales, shells and hides |
-| `src/sea/shy.ts` | How animals keep away from the pointer and steer round the submarine |
+| `src/sea/shy.ts` | How animals keep away from the pointer and from each other, and steer round everything solid |
 | `src/lib/ticks.ts` | One tick of the wheel, one section. Off when Motion or Scroll jump is off |
-| `src/sea/rig.ts` | Bones, skin and clips for the two characters: `submarine.ts` and `octopus.ts` |
-| `src/sea/fold.ts` | The sheet that folds into a boat. `letter.ts` turns the folds into a clip that scrolling plays |
+| `src/sea/rig.ts` | Bones, skin and clips for the three characters: `submarine.ts`, `octopus.ts` and `seal.ts` |
+| `src/sea/flask.ts` | The message: a letter in a flask that finds its reader. `scroll.ts` has its sums |
 | `src/sea/city.ts` | The city on the seabed, lit in the picked Cyber City theme |
 | `src/lib/offers.ts` | The words in "What we make" |
 | `src/lib/questions.ts` | "Good questions". Check answers against the project's README and licence before changing them |
-| `src/lib/message.ts` | The steps in "A message’s journey". There has to be one more than there are folds in `fold.ts` |
+| `src/lib/message.ts` | The steps in "A message’s journey". There has to be one more than `BEATS` in `scroll.ts` |
 | `src/lib/music.ts` | The music. It's written in code and played live, so there is no recording and nothing to license |
 | `src/components/Loader.tsx` | The loader. `src/lib/loading.ts` holds its steps |
 | `src/components/DepthLine.tsx` | The rope, the lead and the sonar |

@@ -13,7 +13,7 @@ attribute vec4 seed; // place in the circle, then offset
 attribute vec3 tint;
 uniform float uTime;
 uniform vec3 uCentre;
-uniform vec2 uCircle; // radius, speed
+uniform vec3 uCircle; // how far across, speed, how far back
 uniform vec3 uSwim; // size, beat, sweep
 #if MOVE != ${LEAP}
   attribute vec3 strayed; // how far it has been driven from its place
@@ -37,8 +37,8 @@ void main() {
     p.y += sin(uTime * uSwim.y + own + p.x * 1.4) * uSwim.z * (1.0 - smoothstep(-1.2, 0.4, p.x));
   #else
     float a = seed.x + uTime * uCircle.y;
-    vec3 ahead = normalize(vec3(-sin(a), 0.2 * cos(a * 2.0 + seed.y), cos(a)) * vec3(sign(uCircle.y), 1.0, sign(uCircle.y)));
-    vec3 at = uCentre + vec3(cos(a), 0.0, sin(a)) * uCircle.x + seed.yzw;
+    vec3 ahead = normalize(vec3(-sin(a) * uCircle.x, 0.2 * uCircle.x * cos(a * 2.0 + seed.y), cos(a) * uCircle.z) * vec3(sign(uCircle.y), 1.0, sign(uCircle.y)));
+    vec3 at = uCentre + vec3(cos(a) * uCircle.x, 0.0, sin(a) * uCircle.z) + seed.yzw;
     at.y += sin(a * 2.0 + seed.y) * 0.5;
     #if MOVE == ${FLAP}
       // Beat for a while, then glide.
