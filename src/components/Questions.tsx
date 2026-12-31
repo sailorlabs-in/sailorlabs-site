@@ -23,7 +23,7 @@ export function Questions({ onOpen }: { onOpen: (question: number) => void }) {
     <section id="questions" className="stop questions" data-stop aria-labelledby="questions-name">
       <div className="copy">
         <h2 id="questions-name">Good questions</h2>
-        <p className="does">The short answers. The long ones are in each project’s docs.</p>
+        <p className="does">Here are the short answers. The longer ones live in each project’s docs.</p>
         <div className="asked" ref={list}>
           {QUESTIONS.map((q, i) => (
             <details

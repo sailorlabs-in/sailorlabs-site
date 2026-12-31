@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   if ((from && from !== 'same-origin') || (origin && URL.parse(origin)?.host !== request.headers.get('host'))) return answer(403, { problem: 'refused' });
 
   const raw = await request.text();
-  if (raw.length > BIGGEST) return answer(413, { problem: 'invalid', mistakes: { message: 'That’s too long to send from here.' } });
+  if (raw.length > BIGGEST) return answer(413, { problem: 'invalid', mistakes: { message: 'Your message is too long to send from here.' } });
   let input: Record<string, unknown>;
   try {
     input = JSON.parse(raw);

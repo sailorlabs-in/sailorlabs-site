@@ -48,7 +48,7 @@ const SEATS: Record<StopName, Seat> = {
   cybercitylight: { x: 0.05, y: -0.62, size: 0.46 },
   projects: { x: 0.4, y: 0.3, size: 0.46 },
   questions: { x: 0.74, y: 0.24, size: 0.46 },
-  message: { x: 0.1, y: -0.6, size: 0.46 },
+  message: { x: 0.02, y: -0.74, size: 0.4 },
   contact: { x: 0.1, y: -0.2, size: 0.46 },
 };
 
@@ -78,22 +78,22 @@ export interface Home {
  * animals along. They keep to the side without the words: right, then left, turn about.
  */
 export const HOMES = {
-  turtle: { by: 'provide', seen: [2.6, 0.9, 13] },
+  turtle: { by: 'provide', seen: [2.6, 0.9, 13.5] },
   damselfish: { by: 'provide', seen: [1.6, -2.2, 14] },
-  clownfish: { by: 'blogforge', seen: [2.8, -1.9, 11.5] },
-  mantas: { by: 'ejsviewer', seen: [-2.4, 1.6, 16] },
-  angelfish: { by: 'ejsviewer', seen: [-2.8, -2.1, 11.5] },
-  jellies: { by: 'vibemessage', seen: [3.2, 0, 10.5] },
-  mackerel: { by: 'vibemessage', seen: [2.4, -1.9, 12.5] },
-  shark: { by: 'relayflow', seen: [-2.6, -1.7, 13.5] },
-  coralAngelfish: { by: 'relayflow', seen: [-2.8, -2, 11.5] },
-  lanternfish: { by: 'cybercitylight', seen: [2.8, -1.9, 11.5] },
+  clownfish: { by: 'blogforge', seen: [2.8, -1.9, 12.6] },
+  mantas: { by: 'ejsviewer', seen: [-2.4, 1.9, 17.4] },
+  angelfish: { by: 'ejsviewer', seen: [-2.8, -2.3, 12.2] },
+  jellies: { by: 'vibemessage', seen: [3.4, 0.6, 12] },
+  mackerel: { by: 'vibemessage', seen: [2.4, -2.3, 13.6] },
+  shark: { by: 'relayflow', seen: [-2.6, -0.4, 17] },
+  coralAngelfish: { by: 'relayflow', seen: [-2.8, -2.4, 12] },
+  lanternfish: { by: 'cybercitylight', seen: [2.8, -1.9, 12.2] },
   whale: { by: 'projects', seen: [4.4, 1.2, 17] },
-  deepJellies: { by: 'projects', seen: [5, 2.4, 17] },
-  grazers: { by: 'projects', seen: [4.4, -0.9, 13] },
-  reefFish: { by: 'questions', seen: [3.2, 1.6, 11.5] },
-  dolphins: { by: 'message', seen: [3, 1.9, 15] },
-  risingJellies: { by: 'message', seen: [4.2, -1.8, 13] },
+  deepJellies: { by: 'projects', seen: [6.4, 3.4, 21] },
+  grazers: { by: 'projects', seen: [4, -0.7, 9.6] },
+  reefFish: { by: 'questions', seen: [3.4, 2.2, 11.5] },
+  dolphins: { by: 'message', seen: [3, 1.9, 16.4] },
+  risingJellies: { by: 'message', seen: [4.4, -1.8, 13.8] },
 } satisfies Record<string, Home>;
 
 /** Where that is in the sea. On a phone the words are below, so there they live higher up and further off. */

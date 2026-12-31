@@ -1,14 +1,14 @@
 import { OFFERS } from '../lib/offers';
 
-/** What SailorLabs provides. The scene floats a folded paper thing in each .charm. */
+/** What SailorLabs provides. The scene floats a small model in each .charm. */
 export function Provide() {
   return (
     <section id="provide" className="stop provide" data-stop aria-labelledby="provide-name">
       <div className="copy">
-        <h2 id="provide-name">What we provide</h2>
+        <h2 id="provide-name">What we make</h2>
         <p className="does">
-          The tools we wish existed when we were still learning how to build. They’re made for students, freshers and
-          anyone who’d rather not start with a subscription.
+          These are the tools we wished for when we were still learning to build. They are made for students, for newcomers
+          to the craft, and for anyone who would rather not begin with a subscription.
         </p>
         <ul>
           {OFFERS.map((o) => (

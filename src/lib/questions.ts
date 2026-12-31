@@ -5,35 +5,35 @@ export const QUESTIONS: { asks: string; answer: string; links: { label: string; 
   {
     asks: 'What does it cost?',
     answer:
-      'EJS Viewer and Cyber City Light are free. Vibe Message has a free hosted tier for students, personal projects and small apps.',
+      'EJS Viewer and Cyber City Light are free. Vibe Message offers a free hosted tier for students, personal projects and small apps.',
     links: [],
   },
   {
     asks: 'Do I need an account?',
     answer:
-      'Not for EJS Viewer, and not to read BlogForge. RelayFlow and Vibe Message need one. A person approves each new Vibe Message account, so give that a little time.',
+      'Not for EJS Viewer, nor to read BlogForge. RelayFlow and Vibe Message each need one. A person approves every new Vibe Message account, so please allow a little time.',
     links: [],
   },
   {
-    asks: 'Where do my email templates go?',
+    asks: 'Where are my email templates kept?',
     answer:
-      'They stay in your browser. A share link carries the template in the part of the address that browsers never send to a server. A test email does go through ours, because something has to post it.',
+      'In your browser, where they stay. A share link carries the template in the part of the address that browsers never send to a server. A test email does pass through ours, since something has to post it.',
     links: [{ label: 'EJS Viewer docs', url: 'https://ejsviewer.sailorlabs.in/docs' }],
   },
   {
-    asks: 'Can I use the code?',
+    asks: 'May I use the code?',
     answer:
-      'You can read all of it. Cyber City Light, Work Time Tracker and the Vibe Message package are under the MIT licence. BlogForge is for non-commercial use only. For anything else, ask us first.',
+      'All of it is open to read. Cyber City Light, Work Time Tracker and the Vibe Message package are under the MIT licence. BlogForge is for non-commercial use only. For anything else, please ask us first.',
     links: [{ label: 'Our GitHub', url: GITHUB }],
   },
   {
     asks: 'Can I run Vibe Message on my own server?',
-    answer: 'Yes, with Docker and a licence key. There’s a guide that takes you through it.',
+    answer: 'Yes, with Docker and a licence key. A guide takes you through it.',
     links: [{ label: 'Self-hosting guide', url: `${GITHUB}/vibe-message/blob/main/SELF_HOSTING.md` }],
   },
   {
-    asks: 'I found a bug. Now what?',
-    answer: 'Open an issue on that project’s repo, or send a pull request if you’ve already fixed it. Writing to us works too.',
+    asks: 'I found a bug. What should I do?',
+    answer: 'Open an issue in that project’s repository, or send a pull request if you have already mended it. You are welcome to write to us, too.',
     links: [{ label: 'Write to us', url: '#contact' }],
   },
 ];

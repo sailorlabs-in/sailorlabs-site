@@ -1,6 +1,17 @@
 /** What a skin is made of. The number picks the pattern in the shader. */
-export const HIDE = { scales: 0, plates: 1, smooth: 2, grooved: 3, growth: 4, soft: 5 } as const;
+export const HIDE = { scales: 0, plates: 1, smooth: 2, grooved: 3, growth: 4, soft: 5, fur: 6 } as const;
 export type Hide = [kind: number, fineness: number, depth: number, gloss: number];
+
+export const embossed = /* glsl */ `
+/** Tilts a surface by how fast its relief changes across the screen. */
+vec3 embossed(vec3 n, vec3 at, float high, float deep) {
+  vec3 px = dFdx(at);
+  vec3 py = dFdy(at);
+  vec3 a = cross(py, n);
+  vec3 b = cross(n, px);
+  float area = dot(px, a);
+  return normalize(abs(area) * n - deep * sign(area) * (dFdx(high) * a + dFdy(high) * b));
+}`;
 
 /**
  * Skin for everything in the water: scales, shell, hide and coral, worked out from where a pixel is on
@@ -41,18 +52,16 @@ float relief(vec3 p) {
   if (uHide.x < 3.5) return mix(rough, 0.5 + 0.5 * sin(p.z * 46.0), smoothstep(-0.02, -0.16, p.y) * smoothstep(-0.6, 0.2, p.x) * 0.8);
   // Coral and rock: pitted all over.
   if (uHide.x < 4.5) return rough * 0.6 + 0.4 * smoothstep(0.25, 0.7, noise(q * 5.0));
+  if (uHide.x > 5.5) {
+    // Short fur lying towards the tail, with dark spots that break up at the edge.
+    float hair = noise(vec2(p.x * 2.4, (p.y - p.z * 0.5) * 9.0) * fine) * 0.6 + noise(vec2(p.x * 5.0, (p.y + p.z * 0.4) * 19.0) * fine) * 0.4;
+    float spots = smoothstep(0.6, 0.65, noise(q * 1.9 + 4.0) * 0.6 + noise(q * 4.4 + 9.0) * 0.3 + hair * 0.12);
+    return 0.62 + (hair - 0.5) * 0.7 - spots * 0.72;
+  }
   // An octopus: blotches, light and dark.
   return 0.3 + rough * 0.4 + 0.45 * smoothstep(0.62, 0.8, noise(q * 1.9 + 20.0)) - 0.25 * smoothstep(0.4, 0.2, noise(q * 1.9 + 20.0));
 }
-/** Tilts a surface by how fast its relief changes across the screen. */
-vec3 embossed(vec3 n, vec3 at, float high, float deep) {
-  vec3 px = dFdx(at);
-  vec3 py = dFdy(at);
-  vec3 a = cross(py, n);
-  vec3 b = cross(n, px);
-  float area = dot(px, a);
-  return normalize(abs(area) * n - deep * sign(area) * (dFdx(high) * a + dFdy(high) * b));
-}
+${embossed}
 /** Sunlight bent by the waves into a moving net. It falls on whatever faces up, and thins out with depth. */
 float caustics(vec3 at, float t) {
   vec2 p = at.xz + at.y * 0.3;
@@ -75,43 +84,71 @@ vec3 shine(vec3 n, vec3 look, float gloss) {
  */
 export function rounded(shape: ArrayLike<number>, sharpest = 62) {
   const limit = Math.cos((sharpest * Math.PI) / 180);
-  const triangles = shape.length / 9;
+  const corners = shape.length / 3;
+  const triangles = corners / 3;
+  // This runs over a hundred thousand triangles before the first picture, so it makes no garbage.
+  const whole = new Int32Array(shape.length);
+  for (let i = 0; i < whole.length; i++) whole[i] = Math.round(shape[i] * 1e4);
+  /** Corners at the same place, chained: the last one found there, and the one before each. */
+  const slots = 2 ** Math.ceil(Math.log2(corners * 2 + 2));
+  const last = new Int32Array(slots).fill(-1);
+  const before = new Int32Array(corners).fill(-1);
+  const slot = new Int32Array(corners);
+  for (let c = 0; c < corners; c++) {
+    const [x, y, z] = [whole[c * 3], whole[c * 3 + 1], whole[c * 3 + 2]];
+    let at = Math.imul(Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791), 0x9e3779b1) >>> 0;
+    at = (at ^ (at >>> 15)) & (slots - 1);
+    for (;;) {
+      const o = last[at] * 3;
+      if (o < 0 || (whole[o] === x && whole[o + 1] === y && whole[o + 2] === z)) break;
+      at = (at + 1) & (slots - 1);
+    }
+    slot[c] = at;
+    before[c] = last[at];
+    last[at] = c;
+  }
   const faces = new Float32Array(triangles * 4);
-  const meeting = new Map<string, number[]>();
-  const key = (i: number) => `${Math.round(shape[i] * 1e4)},${Math.round(shape[i + 1] * 1e4)},${Math.round(shape[i + 2] * 1e4)}`;
   for (let t = 0; t < triangles; t++) {
     const o = t * 9;
-    const [ux, uy, uz] = [0, 1, 2].map((k) => shape[o + 3 + k] - shape[o + k]);
-    const [vx, vy, vz] = [0, 1, 2].map((k) => shape[o + 6 + k] - shape[o + k]);
-    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    const size = Math.hypot(...n) || 1;
-    faces.set([n[0] / size, n[1] / size, n[2] / size, size], t * 4);
-    for (let c = 0; c < 3; c++) {
-      const at = key(o + c * 3);
-      const known = meeting.get(at);
-      if (known) known.push(t);
-      else meeting.set(at, [t]);
-    }
+    const ux = shape[o + 3] - shape[o];
+    const uy = shape[o + 4] - shape[o + 1];
+    const uz = shape[o + 5] - shape[o + 2];
+    const vx = shape[o + 6] - shape[o];
+    const vy = shape[o + 7] - shape[o + 1];
+    const vz = shape[o + 8] - shape[o + 2];
+    const x = uy * vz - uz * vy;
+    const y = uz * vx - ux * vz;
+    const z = ux * vy - uy * vx;
+    const size = Math.sqrt(x * x + y * y + z * z) || 1;
+    faces[t * 4] = x / size;
+    faces[t * 4 + 1] = y / size;
+    faces[t * 4 + 2] = z / size;
+    faces[t * 4 + 3] = size;
   }
   const normals = new Float32Array(shape.length);
-  for (let t = 0; t < triangles; t++) {
-    const [x, y, z] = faces.subarray(t * 4, t * 4 + 3);
-    for (let c = 0; c < 3; c++) {
-      const i = t * 9 + c * 3;
-      const sum = [0, 0, 0];
-      for (const other of meeting.get(key(i))!) {
-        const [ox, oy, oz, size] = faces.subarray(other * 4, other * 4 + 4);
-        const same = ox * x + oy * y + oz * z;
-        // Loose triangles can be wound either way round, so opposite counts as alike.
-        if (Math.abs(same) < limit) continue;
-        const weight = Math.sign(same) * size;
-        sum[0] += ox * weight;
-        sum[1] += oy * weight;
-        sum[2] += oz * weight;
-      }
-      const length = Math.hypot(...sum);
-      normals.set(length > 1e-9 ? sum.map((v) => v / length) : [x, y, z], i);
+  for (let c = 0; c < corners; c++) {
+    const t = Math.floor(c / 3) * 4;
+    const x = faces[t];
+    const y = faces[t + 1];
+    const z = faces[t + 2];
+    let sx = 0;
+    let sy = 0;
+    let sz = 0;
+    for (let other = last[slot[c]]; other >= 0; other = before[other]) {
+      const o = Math.floor(other / 3) * 4;
+      const same = faces[o] * x + faces[o + 1] * y + faces[o + 2] * z;
+      // Loose triangles can be wound either way round, so opposite counts as alike.
+      if (Math.abs(same) < limit) continue;
+      const weight = same < 0 ? -faces[o + 3] : faces[o + 3];
+      sx += faces[o] * weight;
+      sy += faces[o + 1] * weight;
+      sz += faces[o + 2] * weight;
     }
+    const length = Math.sqrt(sx * sx + sy * sy + sz * sz);
+    const known = length > 1e-9;
+    normals[c * 3] = known ? sx / length : x;
+    normals[c * 3 + 1] = known ? sy / length : y;
+    normals[c * 3 + 2] = known ? sz / length : z;
   }
   return normals;
 }

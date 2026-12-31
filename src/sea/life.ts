@@ -32,7 +32,7 @@ import {
 } from './life-shaders';
 import { barycentric } from './bary';
 import { DEN, SAND, seabed } from './sand';
-import { createShy } from './shy';
+import { type Ball, createShy, keepApart, keepOut, type School, type Wall } from './shy';
 import { HIDE, type Hide, rounded } from './skins';
 import type { Pose } from './journey';
 import { type Home, HOMES, placeOf, STOPS } from './stops';
@@ -49,8 +49,8 @@ interface Kind {
   spread: [number, number, number];
   /** Middle of the circle they swim: a place in the air, or the stop they live by. */
   at: [number, number, number] | Home;
-  /** Its radius, and speed round it. */
-  circle: [radius: number, speed: number];
+  /** How far across it goes, its speed round it, and how far back it goes when that's less. */
+  circle: [across: number, speed: number, back?: number];
   swim: [size: number, beat: number, sweep: number];
   skin: string[];
   ink?: string;
@@ -60,7 +60,32 @@ interface Kind {
   hide?: Hide;
 }
 
+/** The water a school swims in: an oval seen from above, and how low and high it goes. */
+export interface Range {
+  x: number;
+  z: number;
+  wide: number;
+  deep: number;
+  low: number;
+  high: number;
+}
+
 const loose = () => Math.random() + Math.random() - 1;
+/** Places in a school, scattered but never bunched up: out of a few tries, the one furthest from everybody else. */
+function scattered(count: number, sizes: number[], weigh: number[]) {
+  const taken: number[][] = [];
+  for (let i = 0; i < count; i++) {
+    let best: number[] = [];
+    let most = -1;
+    for (let go = 0; go < 24; go++) {
+      const at = sizes.map((s) => loose() * s);
+      const far = Math.min(1e9, ...taken.map((t) => Math.hypot(...t.map((v, k) => (v - at[k]) * weigh[k]))));
+      if (far > most) [best, most] = [at, far];
+    }
+    taken.push(best);
+  }
+  return taken;
+}
 const pick = (from: string[], i: number) => new Color(from[i % from.length]);
 
 function crowd(shape: Float32Array, count: number, name: string, place: (i: number) => number[], tints: string[]) {
@@ -84,10 +109,11 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
   const homes: Home[] = [];
   const animals = (k: Kind) => {
     if (!Array.isArray(k.at)) homes.push(k.at);
+    // Up and down counts for most: that's the one way they never move past each other.
+    const places = scattered(k.count, [0.75, ...k.spread], [k.circle[0] * 0.7, 1.6, 1.6, 1]);
     const geometry = crowd(k.shape, k.count, 'seed', (i) => {
-      const lone = k.count === 1;
-      const along = k.move === LEAP ? i * 0.035 : lone ? 0.6 : loose() * 0.75;
-      return [along, ...k.spread.map((s) => loose() * s)];
+      const along = k.move === LEAP ? i * 0.035 : k.count === 1 ? 0.6 : places[i][0];
+      return [along, ...places[i].slice(1)];
     }, k.skin);
     const mesh = new Mesh(
       geometry,
@@ -99,7 +125,7 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
         uniforms: {
           ...shared,
           uCentre: { value: Array.isArray(k.at) ? new Vector3(...k.at) : new Vector3() },
-          uCircle: { value: new Vector2(...k.circle) },
+          uCircle: { value: new Vector3(k.circle[0], k.circle[1], k.circle[2] ?? k.circle[0]) },
           uSwim: { value: new Vector3(...k.swim) },
           uInk: { value: new Color(k.ink ?? '#0b1f4b') },
           uMark: { value: new Vector4(...(k.mark ?? [0, 0, 0, 0])) },
@@ -125,35 +151,36 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
 
   const water = [
     // Shallows
-    animals({ name: 'Clownfish', shape: shapes.reefFish(), move: FISH, count: many(22), spread: [2, 1, 1.8], at: HOMES.clownfish, circle: [5, 0.28], swim: [0.3, 9, 0.2], skin: ['#ff7a2f', '#ff8f3d'], ink: '#ffffff', mark: [6.2, 0.95, 0, 0], gaze: eye }),
-    animals({ name: 'Damselfish', shape: shapes.reefFish(), move: FISH, count: many(18), spread: [2.6, 1.3, 2], at: HOMES.damselfish, circle: [6, -0.22], swim: [0.32, 8, 0.2], skin: ['#ffd23f', '#ffe27a'], ink: '#1c4fb8', mark: [4.4, 0.85, 0, 0], gaze: eye }),
-    animals({ name: 'Sea turtle', shape: shapes.turtle(), move: FLAP, count: 1, spread: [0, 0, 0], at: HOMES.turtle, circle: [4.6, 0.16], swim: [1.05, 1.7, 0.6], skin: ['#4d9a72'], ink: '#23573f', mark: [0, 0, 0.5, 0], gaze: [1.15, 0.08, 0.028], hide: [HIDE.plates, 3.6, 0.9, 0.5] }),
+    animals({ name: 'Clownfish', shape: shapes.reefFish(), move: FISH, count: many(22), spread: [2, 1, 1.6], at: HOMES.clownfish, circle: [5, 0.28, 2.2], swim: [0.3, 9, 0.2], skin: ['#ff7a2f', '#ff8f3d'], ink: '#ffffff', mark: [6.2, 0.95, 0, 0], gaze: eye }),
+    animals({ name: 'Damselfish', shape: shapes.reefFish(), move: FISH, count: many(18), spread: [2.6, 1.3, 2], at: HOMES.damselfish, circle: [5.6, -0.22, 2.6], swim: [0.32, 8, 0.2], skin: ['#ffd23f', '#ffe27a'], ink: '#1c4fb8', mark: [4.4, 0.85, 0, 0], gaze: eye }),
+    animals({ name: 'Sea turtle', shape: shapes.turtle(), move: FLAP, count: 1, spread: [0, 0, 0], at: HOMES.turtle, circle: [4.6, 0.16, 2.8], swim: [1.05, 1.7, 0.6], skin: ['#4d9a72'], ink: '#23573f', mark: [0, 0, 0.5, 0], gaze: [1.15, 0.08, 0.028], hide: [HIDE.plates, 3.6, 0.9, 0.5] }),
     // Blue water
-    animals({ name: 'Angelfish', shape: shapes.angelFish(), move: FISH, count: many(13), spread: [2.2, 1.2, 1.8], at: HOMES.angelfish, circle: [5, -0.24], swim: [0.42, 5, 0.15], skin: ['#ffe27a', '#ffffff', '#ffd23f'], ink: '#0b1f4b', mark: [7.5, 0.9, 0, 0], gaze: [0.6, 0.1, 0.05] }),
-    animals({ name: 'Manta rays', shape: shapes.manta(), move: FLAP, count: 2, spread: [2, 1, 2], at: HOMES.mantas, circle: [6.5, 0.16], swim: [1.45, 1.4, 0.55], skin: ['#24427f', '#2c4f94'], mark: [0, 0, 0.9, 0], gaze: [0.62, 0, 0.03], hide: [HIDE.smooth, 5, 0.55, 0.6] }),
+    animals({ name: 'Angelfish', shape: shapes.angelFish(), move: FISH, count: many(13), spread: [2.4, 1.5, 1.4], at: HOMES.angelfish, circle: [5, -0.24, 2.2], swim: [0.42, 5, 0.15], skin: ['#ffe27a', '#ffffff', '#ffd23f'], ink: '#0b1f4b', mark: [7.5, 0.9, 0, 0], gaze: [0.6, 0.1, 0.05] }),
+    animals({ name: 'Manta rays', shape: shapes.manta(), move: FLAP, count: 2, spread: [2, 1.4, 2], at: HOMES.mantas, circle: [6.2, 0.16, 3], swim: [1.45, 1.4, 0.55], skin: ['#24427f', '#2c4f94'], mark: [0, 0, 0.9, 0], gaze: [0.62, 0, 0.03], hide: [HIDE.smooth, 5, 0.55, 0.6] }),
     // Twilight
-    animals({ name: 'Mackerel', shape: shapes.mackerel(), move: FISH, count: many(70), spread: [2.8, 1.2, 2], at: HOMES.mackerel, circle: [5.4, 0.36], swim: [0.3, 11, 0.16], skin: ['#9fc4ea', '#c4dcf5', '#86b2e0'], ink: '#24508f', mark: [16, 0.55, 0.9, 0], gaze: [1.02, 0.03, 0.035], hide: [HIDE.scales, 15, 0.7, 1] }),
+    animals({ name: 'Mackerel', shape: shapes.mackerel(), move: FISH, count: many(60), spread: [3, 1.9, 1.8], at: HOMES.mackerel, circle: [5.4, 0.34, 2.8], swim: [0.3, 11, 0.16], skin: ['#9fc4ea', '#c4dcf5', '#86b2e0'], ink: '#24508f', mark: [16, 0.55, 0.9, 0], gaze: [1.02, 0.03, 0.035], hide: [HIDE.scales, 15, 0.7, 1] }),
     // Deep
-    animals({ name: 'Shark', shape: shapes.shark(), move: FISH, count: 1, spread: [0, 0, 0], at: HOMES.shark, circle: [6, 0.19], swim: [1.15, 2.6, 0.3], skin: ['#7d9cc4'], mark: [0, 0, 0.9, 0], gaze: [1.78, 0.08, 0.035], hide: [HIDE.smooth, 6, 0.5, 0.55] }),
-    animals({ name: 'Angelfish', shape: shapes.angelFish(), move: FISH, count: many(12), spread: [2.2, 1.2, 1.8], at: HOMES.coralAngelfish, circle: [5, -0.25], swim: [0.36, 5, 0.15], skin: ['#f59ac1', '#ff7a4d'], ink: '#ffffff', mark: [5, 0.8, 0, 0], gaze: [0.6, 0.1, 0.05] }),
+    animals({ name: 'Shark', shape: shapes.shark(), move: FISH, count: 1, spread: [0, 0, 0], at: HOMES.shark, circle: [6, 0.19, 3.4], swim: [1.15, 2.6, 0.3], skin: ['#7d9cc4'], mark: [0, 0, 0.9, 0], gaze: [1.78, 0.08, 0.035], hide: [HIDE.smooth, 6, 0.5, 0.55] }),
+    animals({ name: 'Angelfish', shape: shapes.angelFish(), move: FISH, count: many(12), spread: [2.4, 1.5, 1.4], at: HOMES.coralAngelfish, circle: [5, -0.25, 2], swim: [0.36, 5, 0.15], skin: ['#f59ac1', '#ff7a4d'], ink: '#ffffff', mark: [5, 0.8, 0, 0], gaze: [0.6, 0.1, 0.05] }),
     // A shoal in the city's own colours
-    animals({ name: 'Lanternfish', shape: shapes.mackerel(), move: FISH, count: many(26), spread: [2.4, 1.2, 1.8], at: HOMES.lanternfish, circle: [5, 0.3], swim: [0.34, 9, 0.17], skin: ['#35e6ff', '#ff3fa4', '#ffe14a'], ink: '#101a4a', mark: [10, 0.5, 0, 0], gaze: [1.02, 0.03, 0.035], hide: [HIDE.scales, 14, 0.7, 1] }),
+    animals({ name: 'Lanternfish', shape: shapes.mackerel(), move: FISH, count: many(26), spread: [2.6, 1.5, 1.4], at: HOMES.lanternfish, circle: [5, 0.3, 2.2], swim: [0.34, 9, 0.17], skin: ['#35e6ff', '#ff3fa4', '#ffe14a'], ink: '#101a4a', mark: [10, 0.5, 0, 0], gaze: [1.02, 0.03, 0.035], hide: [HIDE.scales, 14, 0.7, 1] }),
     // Near the bottom
     animals({ name: 'Whale', shape: shapes.whale(), move: WHALE, count: 1, spread: [0, 0, 0], at: HOMES.whale, circle: [5, 0.15], swim: [1.35, 1.2, 0.3], skin: ['#4c74ad'], ink: '#3a5f96', mark: [0, 0, 0.75, 0], gaze: [1.85, -0.12, 0.045], hide: [HIDE.grooved, 3.4, 0.7, 0.5] }),
-    animals({ name: 'Reef fish', shape: shapes.reefFish(), move: FISH, count: many(20), spread: [2.4, 0.8, 1.8], at: HOMES.reefFish, circle: [4, 0.24], swim: [0.24, 9, 0.2], skin: ['#7de0d0', '#ffd23f', '#ff9ab0'], ink: '#ffffff', mark: [5, 0.5, 0, 0], gaze: eye }),
-    animals({ name: 'Damselfish', shape: shapes.reefFish(), move: FISH, count: many(16), spread: [2.6, 0.8, 1.8], at: HOMES.grazers, circle: [4.4, -0.24], swim: [0.26, 9, 0.2], skin: ['#ffd23f', '#ff9ab0', '#7de0d0'], ink: '#1c4fb8', mark: [4.4, 0.6, 0, 0], gaze: eye }),
+    animals({ name: 'Reef fish', shape: shapes.reefFish(), move: FISH, count: many(20), spread: [2.4, 0.6, 1.4], at: HOMES.reefFish, circle: [4, 0.24, 2.2], swim: [0.24, 9, 0.2], skin: ['#7de0d0', '#ffd23f', '#ff9ab0'], ink: '#ffffff', mark: [5, 0.5, 0, 0], gaze: eye }),
+    animals({ name: 'Damselfish', shape: shapes.reefFish(), move: FISH, count: many(16), spread: [2.4, 0.5, 1.2], at: HOMES.grazers, circle: [3.8, -0.24, 1.6], swim: [0.26, 9, 0.2], skin: ['#ffd23f', '#ff9ab0', '#7de0d0'], ink: '#1c4fb8', mark: [4.4, 0.6, 0, 0], gaze: eye }),
     // On the way home. Dolphins find each other by sound, so they get the stop about messages.
-    animals({ name: 'Dolphins', shape: shapes.dolphin(), move: WHALE, count: 4, spread: [1.8, 1, 1.6], at: HOMES.dolphins, circle: [5.4, 0.27], swim: [0.8, 3.2, 0.16], skin: ['#7fa6d6', '#92b6e2', '#6f97c9'], mark: [0, 0, 0.85, 0], gaze: [1.0, 0.02, 0.03], hide: [HIDE.smooth, 4, 0.4, 0.8] }),
+    animals({ name: 'Dolphins', shape: shapes.dolphin(), move: WHALE, count: 4, spread: [1.8, 1, 1.6], at: HOMES.dolphins, circle: [5.6, 0.25, 3], swim: [0.8, 3.2, 0.16], skin: ['#7fa6d6', '#92b6e2', '#6f97c9'], mark: [0, 0, 0.85, 0], gaze: [1.0, 0.02, 0.03], hide: [HIDE.smooth, 4, 0.4, 0.8] }),
   ];
 
   const jellies = [
-    { at: HOMES.jellies, count: many(9), spread: [4.6, 2.6, 3.2], size: 0.75, skin: ['#ff9ad0', '#9fd0ff', '#c9a6ff'] },
+    { at: HOMES.jellies, count: many(9), spread: [4.6, 2.6, 2.6], size: 0.75, skin: ['#ff9ad0', '#9fd0ff', '#c9a6ff'] },
     { at: HOMES.deepJellies, count: many(7), spread: [5, 2.6, 4], size: 0.6, skin: ['#7dffe6', '#8fc7ff'] },
     { at: HOMES.risingJellies, count: many(6), spread: [4, 2.2, 3], size: 0.65, skin: ['#c9a6ff', '#ff9ad0'] },
   ].map(({ at, count, spread, size, skin }) => {
     homes.push(at);
+    const places = scattered(count, spread, [1, 0.5, 1]);
     const mesh = new Mesh(
-      crowd(shapes.jellyfish(), count, 'seed', () => [Math.random(), ...spread.map((s) => loose() * s)], skin),
+      crowd(shapes.jellyfish(), count, 'seed', (i) => [Math.random(), ...places[i]], skin),
       new ShaderMaterial({
         vertexShader: jellyVertex,
         fragmentShader: jellyFragment,
@@ -171,16 +198,28 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
     return mesh;
   });
 
-  // Fish dart from the pointer. The rest are too big to care, but everybody steers round the submarine.
+  // Fish dart from the pointer. The rest are too big to care, but everybody makes room for everybody else.
   const shoals = [...sky, ...water, ...jellies].map((mesh) => {
     const jelly = 'uSize' in mesh.material.uniforms;
     const size = jelly ? (mesh.material.uniforms.uSize.value as number) : (mesh.material.uniforms.uSwim.value as Vector3).x;
-    mesh.geometry.computeBoundingSphere();
-    const shy = createShy(mesh.geometry.instanceCount, 0.5 + size * (mesh.geometry.boundingSphere?.radius ?? 1) * 0.95, jelly || mesh.material.defines.MOVE !== FISH);
+    mesh.geometry.computeBoundingBox();
+    const { min, max } = mesh.geometry.boundingBox!;
+    const [x, y, z] = (['x', 'y', 'z'] as const).map((axis) => (jelly ? (max[axis] - min[axis]) / 2 : Math.max(-min[axis], max[axis])));
+    const [long, wide] = jelly ? [y, x] : [x, Math.max(y, z)];
+    const { count } = mesh.geometry.getAttribute('seed');
+    const seed = mesh.geometry.getAttribute('seed').array;
+    // Each is a little bigger or smaller than the next. The same sums the shader does.
+    const reach = Float32Array.from({ length: count }, (_, i) => {
+      const own = seed[i * 4] * (jelly ? 30 : 40);
+      return size * long * (jelly ? 0.6 + 0.8 * (own - Math.floor(own)) : 0.8 + 0.4 * (own - Math.floor(own)));
+    });
+    const shy = createShy(count, size * long, jelly || mesh.material.defines.MOVE !== FISH);
     const strayed = new InstancedBufferAttribute(shy.strayed, 3).setUsage(DynamicDrawUsage);
     const rush = new InstancedBufferAttribute(shy.rush, 3).setUsage(DynamicDrawUsage);
     mesh.geometry.setAttribute('strayed', strayed).setAttribute('rush', rush);
-    return { mesh, shy, strayed, rush, jelly, size, disturbed: false };
+    const slim = wide / long;
+    const school: School = { ...shy, reach, slim, widest: Math.max(...reach) * Math.max(1, slim), fresh: true };
+    return { mesh, shy, school, strayed, rush, jelly, size, leaps: mesh.material.defines?.MOVE === LEAP };
   });
 
   // The seabed and what grows on it.
@@ -194,17 +233,26 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
   floor.renderOrder = 0.5;
   scene.add(floor);
 
-  /** Anything that would grow up through the octopus grows next to it instead. */
-  const besideDen = ([x, z]: [number, number]): [number, number] => {
-    const [dx, dz] = [x - DEN.x, z - DEN.z];
-    const push = Math.max(1, DEN.room / Math.max(0.01, Math.hypot(dx, dz)));
-    return [DEN.x + dx * push, DEN.z + dz * push];
+  /** Where everything stands so far, so nothing grows up through anything else. The octopus was here first. */
+  const stood = [{ x: DEN.x, z: DEN.z, r: DEN.room }];
+  /** The first free spot out of many, or failing that the roomiest. */
+  const freeSpot = (where: (i: number, loose: number) => [number, number], i: number, r: number) => {
+    let best = { x: 0, z: 0, r };
+    let most = -Infinity;
+    for (let go = 0; go < 60 && most < 0; go++) {
+      const [x, z] = where(i, 1 + go / 40);
+      const room = Math.min(...stood.map((s) => Math.hypot(x - s.x, z - s.z) - s.r - r));
+      if (room > most) [best, most] = [{ x, z, r }, room];
+    }
+    stood.push(best);
+    return best;
   };
-  const rooted = (shape: Float32Array, count: number, size: [number, number], sway: [number, number], skin: string[], where: (i: number) => [number, number], fine = 3, ink?: [string, number, number]) => {
+  const rooted = (shape: Float32Array, count: number, size: [number, number], sway: [number, number], skin: string[], foot: number, where: (i: number, loose: number) => [number, number]) => {
     const mesh = new Mesh(
       crowd(shape, count, 'root', (i) => {
-        const [x, z] = besideDen(where(i));
-        return [x, seabed(x, z), z, size[0] + Math.random() * (size[1] - size[0])];
+        const big = size[0] + Math.random() * (size[1] - size[0]);
+        const { x, z } = freeSpot(where, i, foot * big);
+        return [x, seabed(x, z), z, big];
       }, skin),
       new ShaderMaterial({
         vertexShader: plantVertex,
@@ -213,12 +261,12 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
         uniforms: {
           ...shared,
           uSway: { value: new Vector2(...sway) },
-          uInk: { value: new Color(ink?.[0] ?? '#ffffff') },
-          uMark: { value: new Vector4(ink?.[1] ?? 0, ink?.[2] ?? 0, 0, 0) },
+          uInk: { value: new Color('#ffffff') },
+          uMark: { value: new Vector4() },
           uGaze: { value: new Vector3() },
           uAir: { value: 0 },
           uHush: { value: 0.5 },
-          uHide: { value: new Vector4(HIDE.growth, fine, 0.8, 0.12) },
+          uHide: { value: new Vector4(HIDE.growth, 3, 0.8, 0.12) },
         },
       }),
     );
@@ -229,21 +277,25 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
   };
   // Life on a reef clumps together, with bare sand between.
   const reefs = [[-7, 1], [-2.5, -3], [3, 0], [7.5, 2], [0.5, -9], [10, -6], [-11, -6]];
-  const onReef = (i: number): [number, number] => {
+  const onReef = (i: number, far: number): [number, number] => {
     const [x, z] = reefs[i % reefs.length];
-    return [x + loose() * 2.3, z + loose() * 2];
+    return [x + loose() * 2.6 * far, Math.max(-11, z + loose() * 2.3 * far)];
   };
   const onSand = (): [number, number] => [loose() * 13, 4 - Math.random() * 13];
+  // `foot` is how wide each one stands, as a share of its height.
   const plants = [
-    rooted(shapes.kelp(), many(38), [11, 21], [0.13, 0.7], ['#3c9c78', '#55b88c', '#2b7f66'], (i) => [(i % 2 ? 1 : -1) * (8.5 + Math.random() * 9), -3 - Math.random() * 15]),
-    rooted(shapes.rock(), many(16), [0.7, 1.9], [0, 0], ['#5673a3', '#48638f'], onReef),
-    rooted(shapes.coral(7), many(16), [1.2, 2.5], [0, 0], ['#ff7f6b', '#f59ac1', '#ffb45c'], onReef),
-    rooted(shapes.coral(23), many(12), [0.9, 1.9], [0, 0], ['#c9a6ff', '#ffd23f', '#ff8fa8'], onReef),
-    rooted(shapes.sponge(), many(11), [0.9, 1.8], [0, 0], ['#ffc94d', '#b58cff', '#ff9f6b'], onReef),
-    rooted(shapes.anemone(), many(14), [0.8, 1.5], [0.22, 1.5], ['#7de0d0', '#ff9ab0', '#d9f5a8'], onReef),
-    rooted(shapes.starfish(), many(9), [0.5, 0.9], [0, 0], ['#ff8f3d', '#ff6f61', '#ffd23f'], onSand),
-    rooted(shapes.crab(), many(5), [0.6, 0.9], [0, 0], ['#ff6a3d', '#e8553a'], onSand),
+    // Kept in front of the city, which starts at -12.8.
+    rooted(shapes.kelp(), many(38), [11, 20], [0.09, 0.7], ['#3c9c78', '#55b88c', '#2b7f66'], 0.045, (i, far) => [(i % 2 ? 1 : -1) * (8.5 + Math.random() * 9 * far), -3 - Math.random() ** 0.7 * 8.6]),
+    rooted(shapes.rock(), many(16), [0.7, 1.9], [0, 0], ['#5673a3', '#48638f'], 0.85, onReef),
+    rooted(shapes.coral(7), many(16), [1.2, 2.5], [0, 0], ['#ff7f6b', '#f59ac1', '#ffb45c'], 0.4, onReef),
+    rooted(shapes.coral(23), many(12), [0.9, 1.9], [0, 0], ['#c9a6ff', '#ffd23f', '#ff8fa8'], 0.4, onReef),
+    rooted(shapes.sponge(), many(11), [0.9, 1.8], [0, 0], ['#ffc94d', '#b58cff', '#ff9f6b'], 0.55, onReef),
+    rooted(shapes.anemone(), many(14), [0.8, 1.5], [0.22, 1.5], ['#7de0d0', '#ff9ab0', '#d9f5a8'], 0.65, onReef),
+    rooted(shapes.starfish(), many(9), [0.5, 0.9], [0, 0], ['#ff8f3d', '#ff6f61', '#ffd23f'], 0.6, onSand),
+    rooted(shapes.crab(), many(5), [0.6, 0.9], [0, 0], ['#ff6a3d', '#e8553a'], 1, onSand),
   ];
+  const kelp = plants[0].geometry.getAttribute('root');
+  const kelpRoots = Float32Array.from(kelp.array);
 
   /** Everything that lives by a stop, with the middle of its circle. */
   const settled = [...water, ...jellies].map((mesh, i) => ({
@@ -251,6 +303,7 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
     centre: mesh.material.uniforms.uCentre.value as Vector3,
     home: homes[i],
     stop: STOPS.indexOf(homes[i].by),
+    school: shoals[sky.length + i].school,
   }));
   const all = [...sky, ...water, ...jellies, floor, ...plants];
 
@@ -265,53 +318,99 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
       for (const m of [...sky, ...water, ...jellies]) {
         if (!m.visible) continue;
         const { x, y, z } = m.material.uniforms.uCentre.value as Vector3;
-        const circle = m.material.uniforms.uCircle?.value as Vector2 | undefined;
+        const circle = m.material.uniforms.uCircle?.value as Vector3 | undefined;
         if (!circle || m === sky[2]) {
           found.push({ name: m.name, x, y, z });
           continue;
         }
         const a = (m.geometry.instanceCount === 1 ? 0.6 : 0) + time * circle.y;
-        found.push({ name: m.name, x: x + Math.cos(a) * circle.x, y, z: z + Math.sin(a) * circle.x });
+        found.push({ name: m.name, x: x + Math.cos(a) * circle.x, y, z: z + Math.sin(a) * circle.z });
       }
       return found;
     },
-    /** Fish keep away from where the pointer looks. With no time passing they are all back in place. */
-    flee(dt: number, time: number, eye: Vector3, scare: Vector4, boat: Vector3 | null) {
-      for (const s of shoals) {
-        if (sky.includes(s.mesh as (typeof sky)[number])) continue;
-        if (dt === 0 || !s.mesh.visible) {
-          if (!s.disturbed) continue;
-          s.shy.calm();
-          s.disturbed = false;
-        } else {
-          const seed = s.mesh.geometry.getAttribute('seed').array;
-          const { x, y, z } = s.mesh.material.uniforms.uCentre.value as Vector3;
-          const circle = s.jelly ? null : (s.mesh.material.uniforms.uCircle.value as Vector2);
-          s.shy.step(dt, { eye, scare, boat }, (i, into) => {
-            if (!circle) {
-              const own = seed[i * 4] * 30;
-              into[0] = x + seed[i * 4 + 1] + Math.sin(time * 0.12 + own) * 1.4;
-              // Measured halfway down its arms.
-              into[1] = y + seed[i * 4 + 2] + Math.sin(time * 0.2 + own) * 1.3 - s.size * 0.6;
-              into[2] = z + seed[i * 4 + 3];
-              return;
-            }
-            const a = seed[i * 4] + time * circle.y;
-            into[0] = x + Math.cos(a) * circle.x + seed[i * 4 + 1];
-            into[1] = y + seed[i * 4 + 2] + Math.sin(a * 2 + seed[i * 4 + 1]) * 0.5;
-            into[2] = z + Math.sin(a) * circle.x + seed[i * 4 + 3];
-          });
-          s.disturbed = true;
-        }
-        s.strayed.needsUpdate = s.rush.needsUpdate = true;
+    /**
+     * Moves everybody on: away from where the pointer looks, round `balls`, behind `walls`, and out of each other's way.
+     * With no time passing they are put in their places at once, still clear of each other.
+     */
+    flee(dt: number, time: number, eye: Vector3, scare: Vector4, balls: readonly Ball[], walls: readonly Wall[]) {
+      const here = shoals.filter((s) => s.mesh.visible && !s.leaps);
+      for (const s of shoals) if (!s.mesh.visible) s.school.fresh = true;
+      for (const s of here) {
+        if (dt === 0) s.school.fresh = true;
+        if (s.school.fresh) s.shy.calm();
+        const seed = s.mesh.geometry.getAttribute('seed').array;
+        const { x, y, z } = s.mesh.material.uniforms.uCentre.value as Vector3;
+        const circle = s.jelly ? null : (s.mesh.material.uniforms.uCircle.value as Vector3);
+        s.shy.step(s.school.fresh ? 0 : dt, { eye, scare, balls }, (i, into) => {
+          if (!circle) {
+            const own = seed[i * 4] * 30;
+            into[0] = x + seed[i * 4 + 1] + Math.sin(time * 0.12 + own) * 1.4;
+            // Measured halfway down its arms.
+            into[1] = y + seed[i * 4 + 2] + Math.sin(time * 0.2 + own) * 1.3 - s.size * 0.6;
+            into[2] = z + seed[i * 4 + 3];
+            [into[3], into[4], into[5]] = [0, 1, 0];
+            return;
+          }
+          const a = seed[i * 4] + time * circle.y;
+          into[0] = x + Math.cos(a) * circle.x + seed[i * 4 + 1];
+          into[1] = y + seed[i * 4 + 2] + Math.sin(a * 2 + seed[i * 4 + 1]) * 0.5;
+          into[2] = z + Math.sin(a) * circle.z + seed[i * 4 + 3];
+          const [ahead, over] = [-Math.sin(a) * circle.x, Math.cos(a) * circle.z];
+          const long = Math.hypot(ahead, over);
+          [into[3], into[4], into[5]] = [ahead / long, 0, over / long];
+        });
       }
+      const schools = here.map((s) => s.school);
+      // Newcomers sort themselves out before anybody sees them.
+      if (schools.some((s) => s.fresh)) {
+        for (let go = 0; go < 120; go++) {
+          for (const s of schools) if (s.fresh) keepOut(s, balls, walls, 1);
+          if (keepApart(schools, 0.8, true) < 0.05) break;
+        }
+        for (const s of schools) s.fresh = false;
+      }
+      if (dt) {
+        // A little at a time, so nobody jumps.
+        const share = 1 - Math.exp(-12 * dt);
+        for (let go = 0; go < 3; go++) {
+          keepApart(schools, share);
+          for (const s of schools) keepOut(s, balls, walls, share);
+        }
+      }
+      for (const s of here) s.strayed.needsUpdate = s.rush.needsUpdate = true;
     },
-    /** Takes everybody to the stop they belong to. */
-    settle(poses: readonly Pose[], portrait: boolean) {
-      for (const { centre, home } of settled) {
+    /** Every school in sight, with where each one is. */
+    swimming: () => shoals.filter((s) => s.mesh.visible && !s.leaps).map((s) => s.school),
+    /** Takes everybody to the stop they belong to, and clears the kelp out of their way. Returns the water they swim in, for the city to keep out of. */
+    settle(poses: readonly Pose[], portrait: boolean): Range[] {
+      const ranges = settled.map(({ mesh, centre, home, school }): Range => {
         const { x, y, z } = placeOf(home, poses, portrait);
         centre.set(x, y, z);
+        school.fresh = true;
+        const circle = mesh.material.uniforms.uCircle?.value as Vector3 | undefined;
+        mesh.geometry.computeBoundingBox();
+        const seed = mesh.geometry.getAttribute('seed').array;
+        const most = [1, 2, 3].map((k) => Math.max(...Array.from(seed as Float32Array).filter((_, i) => i % 4 === k).map(Math.abs)));
+        const [flat, tall] = circle ? [school.widest, school.widest * Math.min(1, school.slim)] : [school.widest * school.slim, school.widest];
+        // Jellyfish drift instead of going round.
+        const [across, back, bob] = circle ? [circle.x, circle.z, 0.5] : [1.4, 0, 1.3];
+        return { x, z, wide: across + most[0] + flat + 0.4, deep: back + most[2] + flat + 0.4, low: y - most[1] - bob - tall - 0.4, high: y + most[1] + bob + tall + 0.4 };
+      });
+      for (let i = 0; i < kelp.count; i++) {
+        let [x, , z, tall] = kelpRoots.subarray(i * 4, i * 4 + 4);
+        const leaves = tall * 0.14;
+        // Only sideways, because the city is right behind.
+        for (let go = 0; go < 3; go++) {
+          for (const r of ranges) {
+            if (seabed(x, z) + tall < r.low) continue;
+            const half = Math.sqrt(Math.max(0, 1 - ((z - r.z) / (r.deep + leaves)) ** 2)) * (r.wide + leaves);
+            if (Math.abs(x - r.x) < half) x = r.x + (x < 0 ? -half : half);
+          }
+        }
+        kelp.setXYZW(i, x, seabed(Math.max(-44, Math.min(44, x)), z), z, tall);
       }
+      kelp.needsUpdate = true;
+      return ranges;
     },
     /** Only what could be in sight is drawn. */
     show(eyeY: number, night: boolean, route: number) {

@@ -7,9 +7,9 @@ export default function NotFound() {
   return (
     <main className="lost">
       <h1>Lost at sea</h1>
-      <p className="lede">There’s no page at this address. It may have moved, or the link has a typo.</p>
+      <p className="lede">There is no page at this address. It may have moved, or the link may be mistyped.</p>
       <Link className="button" href="/">
-        Go to the home page
+        Return to the home page
       </Link>
     </main>
   );

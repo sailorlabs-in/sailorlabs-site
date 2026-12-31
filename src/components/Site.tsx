@@ -154,8 +154,8 @@ export function Site() {
               ))}
             </h1>
             <p>
-              SailorLabs builds things for the web: a blogging platform, an email editor, push notifications, chat, and neon
-              themes for your code. They’re all below the surface.
+              SailorLabs makes software for the web: a blogging platform, an email editor, push notifications, chat, and neon
+              themes for your code. Each one waits beneath the surface.
             </p>
             <div className="links">
               <a
@@ -167,10 +167,10 @@ export function Site() {
                   dive(document.getElementById('provide')!);
                 }}
               >
-                Dive in
+                Begin the dive
               </a>
               <a className="button" href={GITHUB}>
-                See our GitHub
+                Visit our GitHub
               </a>
             </div>
           </div>
@@ -184,8 +184,8 @@ export function Site() {
 
         <section id="projects" className="stop projects" data-stop aria-labelledby="projects-name">
           <div className="copy">
-            <h2 id="projects-name">Side projects</h2>
-            <p className="does">Smaller and older work, a little further down. The code for each one is on GitHub.</p>
+            <h2 id="projects-name">Smaller works</h2>
+            <p className="does">Lighter and earlier pieces, resting a little deeper. The code for each one is on GitHub.</p>
             <ul>
               {PROJECTS.map((p) => (
                 <li key={p.name}>
@@ -209,8 +209,8 @@ export function Site() {
 
         <section id="contact" className="stop contact" data-stop aria-labelledby="contact-name">
           <div className="copy">
-            <h2 id="contact-name">Signal us</h2>
-            <p className="does">Found a bug, stuck on something, or have an idea for one of these? Write to us.</p>
+            <h2 id="contact-name">Send us word</h2>
+            <p className="does">If you have found a bug, run into difficulty, or thought of an idea for one of these, we would be glad to hear from you.</p>
             <Letter onSent={() => sea.current?.send()} />
           </div>
           <footer>
@@ -221,7 +221,7 @@ export function Site() {
                 </a>
               ))}
               <a href={GITHUB}>GitHub</a>
-              <a href="#top">Back to daylight</a>
+              <a href="#top">Return to daylight</a>
             </nav>
             <p>© 2026 SailorLabs</p>
           </footer>

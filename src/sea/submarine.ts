@@ -6,6 +6,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Camera,
+  Color,
   ConeGeometry,
   DoubleSide,
   Euler,
@@ -28,17 +29,18 @@ const BUBBLES = 34;
 const SIDES = [['A', 1], ['B', -1]] as const;
 
 const ORANGE = '#ff8a2b';
-const CREAM = '#ffe9bd';
 const RUST = '#b5432a';
 const SEAM = '#8a3323';
 const GLASS = '#a9cfe6';
 const LAMP = '#fff0b8';
 
-/** It faces +z, and is just under three metres from nose to propeller. */
+/** It faces +z, and is just under three metres from dome to propeller. */
 const WIDE = 0.5;
 const HIGH = 0.54;
-/** How thick the hull is along its length, as a share of its fattest: a round nose, tapering to a point at the tail. */
-const girth = (z: number) => (z > 0.3 ? sqrt(max(0, 1 - ((z - 0.3) / 1.05) ** 2)) : 1 - 0.86 * (max(0, 0.3 - z) / 1.6) ** 1.9);
+/** The glass dome at the front is part of a ball: where its rim is, how big it is, and how far its middle sits behind the rim. */
+const DOME = { rim: 0.94, r: 0.345, back: 0.03 };
+/** How thick the hull is along its length, as a share of its fattest: drawn in a little to meet the dome, tapering to a point at the tail. */
+const girth = (z: number) => (z > 0.3 ? 1 - 0.3 * ((z - 0.3) / 0.64) ** 2 : 1 - 0.86 * (max(0, 0.3 - z) / 1.6) ** 1.9);
 const LAMP_AT: Point = [0, -0.5, 0.86];
 
 const joints: Joint[] = [
@@ -51,15 +53,19 @@ const joints: Joint[] = [
   { name: 'rudder', parent: 'body', at: [0, 0, -0.95] },
 ];
 
+/** Sky blue glass: pale at the top, deeper below, with the light caught in a short curve. */
+const skyInGlass = ([x, y, z]: Point) => {
+  const [round, tip] = [Math.atan2(x, y), (z - DOME.rim + DOME.back) / DOME.r];
+  if (abs(abs(round) - 0.75) < 0.27 && tip > 0.42 && tip < 0.62) return '#f3fbff';
+  return `#${new Color('#1f93ea').lerp(new Color('#86d9ff'), smooth(0.5 + (y / DOME.r) * 0.6)).getHexString()}`;
+};
+
 function parts(): Part[] {
-  const sides = 28;
-  /** The line between the orange and the cream leans back towards the keel, as if the nose had been dipped. */
-  const dipped = (angle: number) => 0.66 - 0.16 * sin(angle);
-  const ring = (z: (angle: number) => number, out = 0): Point[] =>
+  const sides = 48;
+  const ring = (z: number, out = 0): Point[] =>
     Array.from({ length: sides }, (_, i): Point => {
       const angle = (i / sides) * TURN;
-      const at = z(angle);
-      return [cos(angle) * (WIDE * girth(at) + out), sin(angle) * (HIGH * girth(at) + out), at];
+      return [cos(angle) * (WIDE * girth(z) + out), sin(angle) * (HIGH * girth(z) + out), z];
     });
   const between = (rings: Point[][]): Face[] =>
     rings.slice(1).flatMap((b, r) =>
@@ -68,10 +74,14 @@ function parts(): Part[] {
         return [[a[i], a[j], b[i]], [a[j], b[j], b[i]]];
       }),
     );
-  // Both halves are measured from that line, so they meet exactly on it.
-  const aft = [0, 0.1, 0.22, 0.34, 0.46, 0.58, 0.7, 0.82, 0.92, 1].map((k) => ring((a) => dipped(a) + (-1.3 - dipped(a)) * k));
-  const bow = [0, 0.2, 0.4, 0.58, 0.74, 0.86, 0.94, 0.985, 1].map((k) => ring((a) => dipped(a) + (1.349 - dipped(a)) * k));
-  const seam = [[-0.022, 0], [-0.016, 0.014], [0.016, 0.014], [0.022, 0]].map(([z, out]) => ring((a) => dipped(a) + z, out));
+  const hull = [DOME.rim, 0.84, 0.74, 0.62, 0.48, 0.3, 0.1, -0.1, -0.3, -0.5, -0.7, -0.88, -1.04, -1.18, -1.3].map((z) => ring(z));
+  // Round the ball from its rim to the very tip, so there's no gap at the front.
+  const dome = Array.from({ length: 19 }, (_, j) => {
+    const a = Math.asin(DOME.back / DOME.r) + (j / 18) * (PI / 2 - Math.asin(DOME.back / DOME.r));
+    return Array.from({ length: sides }, (_, i): Point => [cos((i / sides) * TURN) * DOME.r * cos(a), sin((i / sides) * TURN) * DOME.r * cos(a), DOME.rim - DOME.back + DOME.r * sin(a)]);
+  });
+  // A stout ring holds the glass to the hull.
+  const seam = [[-0.05, 0], [-0.045, 0.022], [0.02, 0.022], [0.034, 0.008], [0.034, -0.05]].map(([z, out]) => ring(DOME.rim, out).map(([x, y]): Point => [x, y, DOME.rim + z]));
   /** A flat plate cut to an outline, thick in the middle and thin at the edge. */
   const plate = (outline: Point[], thick: Point): Face[] => {
     const middle = [0, 1, 2].map((i) => outline.reduce((sum, p) => sum + p[i], 0) / outline.length);
@@ -79,13 +89,14 @@ function parts(): Part[] {
   };
 
   return [
-    { faces: between(aft), tint: ORANGE, mood: 1, on: 'body' },
-    { faces: between(bow), tint: CREAM, mood: 1, on: 'body' },
+    { faces: between(hull), tint: ORANGE, mood: 1, on: 'body' },
+    // A glass dome to look out of
+    { faces: between(dome), tint: skyInGlass, on: 'body' },
     { faces: between(seam), tint: SEAM, on: 'body' },
-    // Rivets behind the seam
+    // Rivets behind the ring
     ...Array.from({ length: 18 }, (_, i): Part => {
       const angle = ((i + 0.5) / 18) * TURN;
-      const z = dipped(angle) - 0.075;
+      const z = DOME.rim - 0.1;
       return { faces: ball([cos(angle) * WIDE * girth(z), sin(angle) * HIGH * girth(z), z], [0.016, 0.016, 0.016], 6, 3), tint: SEAM, on: 'body' };
     }),
     // Tower: its back slopes, its front stands up, with a window to look out of
@@ -335,7 +346,7 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
       bone('stern').rotation.x = -trim;
       bone('rudder').rotation.y = -facing * work * 0.3 - calm * look.x * 0.3;
       // The propeller takes a while to run down.
-      bone('prop').rotation.z += dt * glide(spin, 2 + 18 * work, 1.6);
+      bone('prop').rotation.z += dt * glide(spin, 14 + 26 * work, 1.6);
 
       air.value = surface === null ? 0 : 1;
       // On a phone the way in goes right behind the words. At the first stop on a wide screen it's well clear of them.

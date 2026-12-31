@@ -43,7 +43,7 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
     const footer = journey.current!.querySelector('footer')!;
     let holds: Stop[] = [];
     let screen = window.innerHeight;
-    // The surface and "What we provide" come before the first product.
+    // The surface and "What we make" come before the first product.
     const first = stops.findIndex((el) => el.id === PRODUCTS[0].id);
     const offers = [...document.querySelectorAll<HTMLElement>('#provide li')];
     const charms = offers.map((el) => el.querySelector<HTMLElement>('.charm')!);
