@@ -1,124 +1,174 @@
 import { AnimationClip, type AnimationAction, AnimationMixer, Color, type IUniform, type Scene, Quaternion, type ShaderMaterial, Vector3 } from 'three';
-import { ball, type Joint, letGo, over, type Part, type Point, rig, sizes, smooth, tube, turns } from './rig';
+import { ball, type Face, type Joint, letGo, over, type Part, type Point, rig, sizes, smooth, tube, turns } from './rig';
 import { HIDE } from './skins';
 
-const { sin, cos, PI, max, min, exp } = Math;
+const { sin, cos, PI, max, min, exp, floor, hypot } = Math;
 const ARMS = 8;
-const LINKS = 5;
-const LINK = 0.44;
-const ROOT = 0.24;
+const LINKS = 12;
+const LINK = 0.205;
+const ROOT = 0.26;
+/** How high the arms leave the body, before they come down to the sand. */
+const CROWN = 0.34;
+const REACH = ROOT + LINKS * LINK;
 const TURN = 2 * PI;
 
 const angle = (arm: number) => ((arm + 0.5) / ARMS) * TURN;
 const out = (arm: number, r: number, y: number): Point => [cos(angle(arm)) * r, y, sin(angle(arm)) * r];
 const each = <T>(n: number, make: (i: number) => T) => Array.from({ length: n }, (_, i) => make(i));
 
-/** Colours it changes to, one for each question. Real ones do it in less than a second. */
-const MOODS = ['#ff8a4c', '#5fe3c8', '#ffd23f', '#c59bff', '#ff8fc2', '#8fd0ff'];
-const RESTING = '#ff6f61';
+/** Colours it changes to, one for each question: all of them colours a real one wears. They do it in less than a second. */
+const MOODS = ['#d98a4a', '#7f9c84', '#d9b876', '#9c7a9c', '#c9838a', '#8fa3b5'];
+const RESTING = '#b8553c';
+const BELLY = '#ecd3bd';
+/** How far round it sits, in radians. */
+const FACING = -0.6;
 
 const joints: Joint[] = [
   { name: 'body', at: [0, 0.3, 0] },
   // The clips move the neck. The head on it is free to look round.
   { name: 'neck', parent: 'body', at: [0, 0.4, 0] },
-  { name: 'head', parent: 'neck', at: [0, 0.4, 0] },
-  { name: 'eyes', parent: 'head', at: [0, 0.68, 0.32] },
+  { name: 'head', parent: 'neck', at: [0, 0.5, 0] },
+  { name: 'eyes', parent: 'head', at: [0, 0.83, 0.16] },
+  // It breathes by filling the mantle with water, which hangs behind the head and sways after it.
+  { name: 'mantle', parent: 'head', at: [0, 0.86, -0.16] },
   ...each(ARMS, (a): Joint[] => [
-    { name: `socket${a}`, parent: 'body', at: out(a, ROOT, 0.22), turn: -angle(a) },
-    ...each(LINKS, (j): Joint => ({ name: `arm${a}_${j}`, parent: j ? `arm${a}_${j - 1}` : `socket${a}`, at: out(a, ROOT + j * LINK, 0.22), turn: -angle(a) })),
+    { name: `socket${a}`, parent: 'body', at: out(a, ROOT, CROWN), turn: -angle(a) },
+    ...each(LINKS, (j): Joint => ({ name: `arm${a}_${j}`, parent: j ? `arm${a}_${j - 1}` : `socket${a}`, at: out(a, ROOT + j * LINK, CROWN), turn: -angle(a) })),
   ]).flat(),
 ];
 
+/** Half as thick as an arm is, at a share of the way along it: stout at the root, and fine as a whip at the tip. */
+const thick = (u: number) => 0.185 * max(0, 1 - u) ** 1.15 + 0.011;
+
+/** Which two bones a place on an arm follows. */
+const onArm = (a: number, r: number): [string, string, number] => {
+  const along = (r - ROOT) / LINK;
+  if (along < -0.3) return ['body', `arm${a}_0`, 0];
+  const link = max(0, min(LINKS - 1, floor(along + 0.5)));
+  return link === 0 ? ['body', `arm${a}_0`, smooth(along / 0.8 + 0.4)] : [`arm${a}_${link - 1}`, `arm${a}_${link}`, smooth(along - link + 0.5)];
+};
+
+/** The skin stretched between two arms. It reaches furthest along the arms themselves and hangs back in between. */
+function web(a: number): Part {
+  const b = (a + 1) % ARMS;
+  const [rows, across] = [9, 10];
+  const at = (i: number, j: number) => {
+    const t = j / across;
+    const r = 0.14 + (i / rows) * (0.92 - 0.42 * sin(PI * t) ** 0.8);
+    return { t, r };
+  };
+  const spots = new Map<string, [string, string, number]>();
+  const grid = each(rows + 1, (i) =>
+    each(across + 1, (j): Point => {
+      const { t, r } = at(i, j);
+      const way = angle(a) + (t * TURN) / ARMS;
+      const p: Point = [cos(way) * r, CROWN + 0.04 - 0.06 * (i / rows), sin(way) * r];
+      const link = floor((r - ROOT) / LINK);
+      spots.set(p.join(), link < 0 ? ['body', 'body', 0] : [`arm${a}_${link}`, `arm${b}_${link}`, t]);
+      return p;
+    }),
+  );
+  const faces = grid.slice(1).flatMap((next, i) => next.slice(1).flatMap((_, j): Face[] => [[grid[i][j], next[j], next[j + 1]], [grid[i][j], next[j + 1], grid[i][j + 1]]]));
+  return { faces, tint: '#e9dcd6', mood: 0.9, on: (p) => spots.get(p.join())! };
+}
+
+/** A round part turned a little out of true, so nothing on it looks made on a lathe. */
+const uneven = (faces: Face[], much: number): Face[] =>
+  faces.map((f) => f.map(([x, y, z]): Point => [x + much * sin(y * 7.1 + z * 5.3 + 1), y + much * sin(x * 6.7 + z * 6.1), z + much * sin(x * 5.9 + y * 6.3 + 2)]) as Face);
+
 function parts(): Part[] {
-  const rings = 22;
-  const reach = LINKS * LINK;
-  const armWide = (u: number) => 0.175 * (1 - u) ** 0.85 + 0.012;
-  const armDeep = (u: number) => 0.135 * (1 - u) ** 0.85 + 0.012;
-  const armOn = (a: number) => ([x, , z]: Point): [string, string, number] => {
-    const along = (Math.hypot(x, z) - ROOT) / LINK;
-    if (along < -0.3) return ['body', `arm${a}_0`, 0];
-    const link = max(0, min(LINKS - 1, Math.floor(along + 0.5)));
-    return link === 0 ? ['body', `arm${a}_0`, smooth(along / 0.8 + 0.4)] : [`arm${a}_${link - 1}`, `arm${a}_${link}`, smooth(along - link + 0.5)];
-  };
-
-  // Sculpted bulbous mantle with a narrow collar and fuller arched crown.
-  const mantleSteps = 16;
-  const mantlePath: Point[] = each(mantleSteps, (i) => {
-    const k = i / (mantleSteps - 1);
-    return [0, 0.12 + k * 1.62, -0.62 * k * k * (1.2 - 0.25 * k) + 0.04 * sin(k * PI)];
+  // The mantle is a soft bag. It rises from behind the eyes, is fullest past its middle, and sags to a blunt end.
+  const steps = 24;
+  const bag = each(steps, (i) => i / (steps - 1));
+  const mantlePath = bag.map((k): Point => [0.2 * k ** 1.4, 0.66 + 0.7 * sin(k * 1.9) - 0.2 * k * k, 0.02 - 1.32 * k ** 1.1]);
+  const mantleRadii = bag.map((k): [number, number] => {
+    const full = 0.25 + 0.27 * sin(PI * min(1, k * 0.86 + 0.02)) ** 1.2;
+    const end = Math.sqrt(max(0, 1 - max(0, (k - 0.62) / 0.38) ** 2));
+    return [max(0.02, full * end), max(0.02, full * end * 0.9)];
   });
-  const mantleRadii: [number, number][] = each(mantleSteps, (i) => {
-    const k = i / (mantleSteps - 1);
-    // Slight pinch around the neck before opening into the rounded bulb.
-    const collar = 1 - 0.14 * exp(-(((k - 0.24) / 0.12) ** 2));
-    const bulb = (0.24 + 0.34 * sin(PI * k ** 0.82)) * collar;
-    const taper = k > 0.82 ? 1 - ((k - 0.82) / 0.18) ** 1.6 * 0.82 : 1;
-    return [max(0.055, bulb * 1.04 * taper), max(0.05, bulb * 0.96 * taper)];
+  const onMantle = ([, , z]: Point): [string, string, number] => ['head', 'mantle', smooth((0.02 - z) / 0.42)];
+  // Small soft spikes, as it raises on its skin among weed and rock.
+  const spikes = each(26, (i): Part => {
+    const k = 0.16 + 0.72 * ((i * 0.755) % 1);
+    const [n, s] = [floor(k * (steps - 1)), ((i * 0.57) % 1) * 2.6 - 1.3];
+    const [[x, y, z], [w, h]] = [mantlePath[n], mantleRadii[n]];
+    const up = [sin(s), cos(s) * 0.92, cos(s) * 0.38];
+    const from: Point = [x + up[0] * w * 0.93, y + up[1] * h * 0.93, z + up[2] * h * 0.93];
+    const long = 0.05 + 0.035 * ((i * 0.271) % 1);
+    const at = (t: number): Point => [from[0] + up[0] * t, from[1] + up[1] * t, from[2] + up[2] * t];
+    return { faces: tube([at(-0.01), at(long * 0.45), at(long)], [[0.042, 0.042], [0.022, 0.022], [0.005, 0.005]], 9), tint: '#ffffff', mood: 1, on: onMantle };
   });
 
-  // Short rounded siphon funnel tucked subtly on the mantle side.
-  const siphon: Part = {
-    faces: tube(
-      [[0.31, 0.42, -0.02], [0.42, 0.44, -0.04], [0.48, 0.48, -0.05]],
-      [[0.085, 0.075], [0.068, 0.062], [0.05, 0.046]],
-      12,
-    ),
-    tint: '#e2e2e2',
-    mood: 1,
-    on: 'head',
+  const eye = (s: number): Part[] => {
+    // They stand out on both sides of the head and look out and a little forward.
+    const [x, y, z] = [0.185 * s, 0.83, 0.11];
+    const long = hypot(0.78, 0.1, 0.62);
+    const [ox, oy, oz] = [(0.78 * s) / long, 0.1 / long, 0.62 / long];
+    const ahead = (far: number, side = 0, up = 0): Point => [x + ox * far + oz * side, y + oy * far + up, z + oz * far - ox * side];
+    const slit = each(11, (i): Point => {
+      const a = (i / 10 - 0.5) * 1.15;
+      return ahead(0.062 + 0.1215 * cos(a), 0.1215 * sin(a), 0.002);
+    });
+    return [
+      { faces: uneven(ball([x, y, z], [0.165, 0.16, 0.17], 16, 10), 0.008), tint: '#f6efec', mood: 1, on: 'head' },
+      // A brow, which leads from the eye into the head.
+      { faces: uneven(ball([0.09 * s, 0.83, 0.04], [0.19, 0.145, 0.19], 16, 10), 0.008), tint: '#ffffff', mood: 1, on: 'head' },
+      { faces: ball(ahead(0.062), [0.118, 0.118, 0.118], 16, 10), tint: '#e6c57e', on: 'eyes' },
+      // A level slit, wherever the head is. Wider at the ends than in the middle.
+      { faces: tube(slit, each(11, (i): [number, number] => [0.005, 0.017 + 0.011 * Math.abs(i / 5 - 1) ** 1.5 * (i % 10 ? 1 : 0.5)]), 10), tint: '#120d12', on: 'eyes' },
+      { faces: ball(ahead(0.166, -0.03, 0.052), [0.0115, 0.0115, 0.0115], 8, 6), tint: '#ffffff', on: 'eyes' },
+      // Heavy lids above and below, the same skin as the rest.
+      { faces: ball(ahead(0.04, 0, 0.071), [0.13, 0.108, 0.13], 16, 10), tint: '#e6d8d2', mood: 1, on: 'head' },
+      { faces: ball(ahead(0.038, 0, -0.084), [0.126, 0.094, 0.126], 16, 10), tint: '#f3e9e4', mood: 1, on: 'head' },
+      // The little horn over each eye.
+      { faces: tube([ahead(0.03, 0, 0.13), ahead(0.045, 0, 0.2), ahead(0.035, 0, 0.255)], [[0.05, 0.05], [0.026, 0.026], [0.006, 0.006]], 10), tint: '#ffffff', mood: 1, on: 'head' },
+    ];
   };
 
+  const rings = 30;
   return [
+    // From the crown of the arms up into the head: one soft column, broad at the foot.
     {
-      faces: tube(mantlePath, mantleRadii, 24),
-      tint: ([, , z]) => (z < -0.32 ? '#e4e4e4' : '#ffffff'),
+      faces: uneven(tube([[0, 0.14, 0], [0, 0.22, 0], [0, 0.34, 0], [0, 0.48, 0.01], [0, 0.62, 0.02], [0, 0.76, 0.01], [0, 0.88, -0.02], [0, 0.97, -0.05], [0, 1.02, -0.07]], [[0.16, 0.16], [0.34, 0.34], [0.39, 0.39], [0.32, 0.31], [0.275, 0.26], [0.27, 0.25], [0.235, 0.22], [0.15, 0.14], [0.04, 0.04]], 28), 0.008),
+      tint: ([, y]) => (y < 0.24 ? '#fff1e6' : '#ffffff'),
       mood: 1,
-      on: (p) => ['body', 'head', smooth((p[1] - 0.2) / 0.35)],
+      on: (p) => ['body', 'head', smooth((p[1] - 0.32) / 0.3)],
     },
-    siphon,
-    // Sculpted brow turrets, rounded eyeballs and horizontal rectangular pupils.
-    ...[1, -1].flatMap((s): Part[] => [
-      { faces: ball([0.24 * s, 0.68, 0.27], [0.16, 0.168, 0.135], 18, 10), tint: '#eaeaea', mood: 1, on: 'head' },
-      { faces: ball([0.25 * s, 0.68, 0.325], [0.122, 0.122, 0.112], 18, 10), tint: '#fff9ec', on: 'eyes' },
-      { faces: tube([[0.262 * s, 0.68, 0.415], [0.262 * s, 0.68, 0.446]], [[0.074, 0.034], [0.068, 0.028]], 16), tint: '#0b1f4b', on: 'eyes' },
-    ]),
+    { faces: uneven(tube(mantlePath, mantleRadii, 30), 0.014), tint: '#ffffff', mood: 1, on: onMantle },
+    ...spikes,
+    // The siphon it breathes out and swims with, on one side of the neck.
+    { faces: tube([[-0.2, 0.52, 0.02], [-0.31, 0.56, 0.05], [-0.39, 0.6, 0.1], [-0.43, 0.62, 0.14]], [[0.1, 0.09], [0.082, 0.074], [0.062, 0.056], [0.05, 0.045]], 14), tint: '#efe2da', mood: 0.9, on: 'head' },
+    ...[1, -1].flatMap(eye),
+    ...each(ARMS, web),
     ...each(ARMS, (a): Part[] => {
-      const ang = angle(a);
-      const [ca, sa] = [cos(ang), sin(ang)];
-      const path = each(rings, (i) => out(a, 0.09 + (i / (rings - 1)) * (reach + 0.14), 0.22));
-      const skin = armOn(a);
-      const suckers: Part[] = [];
-      // Double alternating row of shallow sucker cups along each arm's underside.
-      for (let pairIdx = 0; pairIdx < 7; pairIdx++) {
-        for (const side of [-1, 1] as const) {
-          const u = 0.18 + (pairIdx + (side > 0 ? 0.35 : 0)) * 0.105;
-          if (u > 0.92) continue;
-          const dist = 0.09 + u * (reach + 0.14);
-          const wide = armWide(u);
-          const deep = armDeep(u);
-          const cupR = max(0.016, wide * 0.38);
-          const off = side * wide * 0.42;
-          const sx = ca * dist - sa * off;
-          const sz = sa * dist + ca * off;
-          const sy = 0.22 - deep * 0.86;
-          suckers.push({
-            faces: tube(
-              [[sx, sy + cupR * 0.45, sz], [sx, sy - cupR * 0.32, sz], [sx, sy - cupR * 0.48, sz]],
-              [[cupR * 0.72, cupR * 0.72], [cupR, cupR], [cupR * 0.62, cupR * 0.62]],
-              10,
-            ),
-            tint: '#fff3e8',
-            mood: 0.45,
+      const [ca, sa] = [cos(angle(a)), sin(angle(a))];
+      const long = REACH + 0.06 - 0.1;
+      const skin = ([x, , z]: Point) => onArm(a, hypot(x, z));
+      /** Half the height and width of the arm, this far from the middle of the body. */
+      const at = (r: number) => thick((r - 0.1) / long);
+      // Two rows of suckers, side by side near the root and smaller all the way to the tip.
+      const suckers = each(17, (pair) =>
+        [-1, 1].map((side): Part => {
+          const u = 0.17 + 0.78 * ((pair + (side > 0 ? 0.5 : 0)) / 17.5) ** 0.92;
+          const r = 0.1 + u * long;
+          const size = at(r);
+          const cup = max(0.008, size * 0.34);
+          const off = side * size * 0.44;
+          const [sx, sz, sy] = [ca * r - sa * off, sa * r + ca * off, CROWN - size * 0.66];
+          return {
+            faces: tube([[sx, sy, sz], [sx, sy - cup * 0.55, sz]], [[cup * 0.78, cup * 0.78], [cup, cup]], 8),
+            tint: '#efd3bf',
+            mood: 0.3,
             on: skin,
-          });
-        }
-      }
+          };
+        }),
+      ).flat();
       return [
         {
-          faces: tube(path, each(rings, (i): [number, number] => [armWide(i / rings), armDeep(i / rings)]), 16),
-          // Paler underneath, where the suckers are.
-          tint: ([, y]) => (y < 0.2 ? '#fff1e6' : '#f4f4f4'),
-          mood: 1,
+          faces: tube(each(rings, (i) => out(a, 0.1 + (i / (rings - 1)) * long, CROWN)), each(rings, (i): [number, number] => [thick(i / (rings - 1)), thick(i / (rings - 1)) * 0.86]), 13),
+          tint: BELLY,
+          // Full colour on top, fading to the pale side where the suckers are.
+          mood: ([x, y, z]) => smooth((y - CROWN) / at(hypot(x, z)) / 1.1 + 0.75),
           on: skin,
         },
         ...suckers,
@@ -127,27 +177,58 @@ function parts(): Part[] {
   ];
 }
 
+/**
+ * Each arm has its own way of lying: how far it curls to the side, and how far its tip lifts off the sand.
+ * Those at the front part in the middle and curl outwards, so no arm runs into the next.
+ */
+const CURL = [1.15, 1.35, -1.2, -1.3, -0.45, 0.45, 1.1, 1.3];
+const LIFTED = [0.25, 0.05, 0.3, 0, 0.3, 0.1, 0.05, 0.2];
+/** How an arm lies along the sand: out over the crown, down, then off to the side in an ever tighter curl. */
+const lying = (a: number, j: number): [side: number, up: number] => {
+  const f = j / (LINKS - 1);
+  return [CURL[a] * (0.72 * f ** 1.5 - 0.15 * sin(PI * min(1, f * 1.7))), [0.1, -0.2, -0.22, -0.06, 0.1][j] ?? 0.7 * LIFTED[a] * f - 0.05];
+};
+
 function clips() {
-  const rest = 6;
-  const wave = 2.6;
-  const flinch = 0.95;
-  const slack = [-0.16, -0.02, 0.1, 0.34, 0.6];
+  const rest = 9;
+  const wave = 3.2;
+  const flinch = 1.05;
+  const every = (make: (a: number, j: number, f: number) => ReturnType<typeof turns>) => each(ARMS, (a) => each(LINKS, (j) => make(a, j, j / (LINKS - 1)))).flat();
   return {
     /** Every arm on its own, a slow wave running out to the tip. */
     rest: new AnimationClip('rest', rest, [
-      ...each(ARMS, (a) => each(LINKS, (j) => turns(`arm${a}_${j}`, rest, (k) => [0, (0.05 + 0.06 * j) * sin(TURN * k - j * 0.9 + a * 2.3), slack[j] + (0.05 + 0.07 * j) * sin(TURN * (a % 2 ? 1 : 2) * k - j * 0.8 + a * 1.7)], 24))).flat(),
-      sizes('neck', rest, (k) => [1 + 0.045 * sin(TURN * 2 * k), 1 - 0.03 * sin(TURN * 2 * k), 1 + 0.045 * sin(TURN * 2 * k)], 24),
-      turns('neck', rest, (k) => [0.03 * sin(TURN * k), 0.09 * sin(TURN * k + 1), 0.04 * sin(TURN * k)], 24),
-      // Two quick blinks.
-      sizes('eyes', rest, (k) => [1, Math.abs(k - 0.31) < 0.012 || Math.abs(k - 0.74) < 0.012 ? 0.06 : 1, 1], 90),
+      ...every((a, j, f) => {
+        const [side, up] = lying(a, j);
+        const times = a % 3 ? 1 : 2;
+        return turns(`arm${a}_${j}`, rest, (k) => [0.1 * f * sin(TURN * k + a), side + (0.015 + 0.09 * f) * sin(TURN * times * k - j * 0.5 + a * 2.3), up + (0.01 + 0.06 * f * f) * sin(TURN * times * k - j * 0.55 + a * 1.7)], 28);
+      }),
+      // In slowly, out a little quicker.
+      sizes('mantle', rest, (k) => {
+        const full = sin(TURN * 3 * k + 0.5 * sin(TURN * 3 * k));
+        return [1 + 0.05 * full, 1 + 0.035 * full, 1 + 0.015 * full];
+      }, 48),
+      turns('mantle', rest, (k) => [0.05 * sin(TURN * k + 0.6) + 0.02 * sin(TURN * 3 * k), 0.1 * sin(TURN * k - 0.7), 0.05 * sin(TURN * k)], 30),
+      turns('neck', rest, (k) => [0.03 * sin(TURN * k), 0.08 * sin(TURN * k + 1), 0.035 * sin(TURN * k)], 24),
+      // Two slow blinks.
+      sizes('eyes', rest, (k) => [1, 1 - 0.9 * max(0, 1 - min(Math.abs(k - 0.31), Math.abs(k - 0.74)) / 0.02), 1], 150),
     ]),
-    /** One arm up in the air. */
-    raise: each(ARMS, (a) => new AnimationClip(`raise${a}`, wave, each(LINKS, (j) => turns(`arm${a}_${j}`, wave, (k) => [0, 0.12 * sin(TURN * k - j * 0.5), [0.95, 0.38, 0.18, 0.08, -0.25][j] + [0.03, 0.06, 0.12, 0.3, 0.55][j] * sin(TURN * k - j * 0.7)], 20)))),
+    /** One arm up in the air, its tip curling over. */
+    raise: each(ARMS, (a) => new AnimationClip(`raise${a}`, wave, each(LINKS, (j) => {
+      const f = j / (LINKS - 1);
+      return turns(`arm${a}_${j}`, wave, (k) => [0, 0.05 * sin(TURN * k - j * 0.5) * (1 + f), 0.52 * (1 - f) ** 2.2 + 0.07 - 0.62 * f ** 2.4 + (0.02 + 0.12 * f) * sin(TURN * k - j * 0.42)], 20);
+    }))),
     /** Pulls itself in, then thinks better of it. */
     flinch: new AnimationClip('flinch', flinch, [
-      ...each(ARMS, (a) => each(LINKS, (j) => turns(`arm${a}_${j}`, flinch, (k) => [0, 0, slack[j] + sin(PI * k ** 0.6) * [0.75, -1.1, -0.9, -0.8, -0.7][j]], 12))).flat(),
-      sizes('neck', flinch, (k) => [1 + 0.16 * sin(PI * k ** 0.5), 1 - 0.26 * sin(PI * k ** 0.5), 1 + 0.16 * sin(PI * k ** 0.5)], 12),
-      sizes('eyes', flinch, (k) => [1 + 0.25 * sin(PI * k), 1 + 0.45 * sin(PI * k), 1], 12),
+      ...every((a, j, f) => {
+        const [side, up] = lying(a, j);
+        return turns(`arm${a}_${j}`, flinch, (k) => {
+          const pulled = sin(PI * k ** 0.6);
+          return [0, side * (1 + 0.5 * pulled), up + pulled * (j ? -0.07 - 0.24 * f : 0.4)];
+        }, 14);
+      }),
+      sizes('neck', flinch, (k) => [1 + 0.1 * sin(PI * k ** 0.5), 1 - 0.22 * sin(PI * k ** 0.5), 1 + 0.1 * sin(PI * k ** 0.5)], 12),
+      sizes('mantle', flinch, (k) => [1 - 0.14 * sin(PI * k ** 0.5), 1 - 0.1 * sin(PI * k ** 0.5), 1 + 0.06 * sin(PI * k ** 0.5)], 12),
+      sizes('eyes', flinch, (k) => [1, 1 - 0.5 * sin(PI * k ** 0.5), 1], 12),
     ]),
   };
 }
@@ -158,7 +239,8 @@ export function createOctopus(scene: Scene, shared: Record<string, IUniform>, de
   // It sits square on the slope it's on.
   const lean = (dx: number, dz: number) => (ground(den.x + dx, den.z + dz) - ground(den.x - dx, den.z - dz)) / (2 * Math.hypot(dx, dz));
   const upright = new Vector3(-lean(0.6, 0), 1, -lean(0, 0.6)).normalize();
-  mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), upright);
+  // And turned to the words, so its mantle is seen from the side.
+  mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), upright).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), FACING));
   mesh.position.set(den.x, ground(den.x, den.z), den.z);
   mesh.scale.setScalar(size);
   mesh.name = 'Octopus';
@@ -177,8 +259,8 @@ export function createOctopus(scene: Scene, shared: Record<string, IUniform>, de
   const centre = mesh.position.clone().addScaledVector(upright, 0.75 * size);
 
   const arms = each(ARMS, (a) => each(LINKS, (j) => ({ bone: bone(`arm${a}_${j}`), posed: new Quaternion() })));
-  // Half as thick as the arm is at the end of each link, and a little to spare.
-  const clear = each(LINKS, (j) => size * (0.13 * max(0, 1 - ((j + 1) * LINK + ROOT) / 2.4) ** 0.85 + 0.045));
+  // Half as thick as the arm is at the end of each link, suckers and all, and a little to spare.
+  const clear = each(LINKS, (j) => size * (thick((j + 1) / LINKS) + 0.022));
   const [from, to] = [new Vector3(), new Vector3()];
   /** Lays the arms on the sand: any link that would go under is turned up until its end rests on top. */
   function settle() {

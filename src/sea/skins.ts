@@ -20,6 +20,18 @@ vec3 embossed(vec3 n, vec3 at, float high, float deep) {
 export const skins = /* glsl */ `
 uniform vec4 uHide; // what kind, how fine, how deep, how wet
 
+/** Noise that fills space, for skin that goes round a body without stretching anywhere. */
+float noise3(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 q = i.xy + i.z * vec2(37.0, 17.0);
+  vec2 o = q + vec2(37.0, 17.0);
+  float low = mix(mix(hash(q), hash(q + vec2(1, 0)), f.x), mix(hash(q + vec2(0, 1)), hash(q + vec2(1, 1)), f.x), f.y);
+  float high = mix(mix(hash(o), hash(o + vec2(1, 0)), f.x), mix(hash(o + vec2(0, 1)), hash(o + vec2(1, 1)), f.x), f.y);
+  return mix(low, high, f.z);
+}
+
 /** Overlapping scales, open towards the tail. Highest in the middle of each. */
 float scales(vec2 p) {
   float row = floor(p.x);
@@ -58,8 +70,22 @@ float relief(vec3 p) {
     float spots = smoothstep(0.6, 0.65, noise(q * 1.9 + 4.0) * 0.6 + noise(q * 4.4 + 9.0) * 0.3 + hair * 0.12);
     return 0.62 + (hair - 0.5) * 0.7 - spots * 0.72;
   }
-  // An octopus: blotches, light and dark.
-  return 0.3 + rough * 0.4 + 0.45 * smoothstep(0.62, 0.8, noise(q * 1.9 + 20.0)) - 0.25 * smoothstep(0.4, 0.2, noise(q * 1.9 + 20.0));
+  // An octopus: soft skin gathered into small, uneven bumps.
+  return smoothstep(0.15, 0.85, noise3(p * fine * 2.5));
+}
+/** An octopus wears its colour in layers: cloudy patches, a net of darker veins, and fine specks over both. */
+vec3 mottled(vec3 p, vec3 skin, float much, float detail) {
+  vec3 q = p * uHide.y;
+  // Three lookups do for all of it, since this is most of what the animal costs to draw.
+  float broad = noise3(q * 0.55 + 3.0);
+  float fine = noise3(q * 1.5 + 17.0);
+  float cloud = broad * 0.6 + fine * 0.4;
+  vec3 c = skin * mix(0.55, 1.16, smoothstep(0.3, 0.62, cloud));
+  // Here and there the pale skin underneath shows through.
+  c = mix(c, skin * 0.5 + vec3(0.40, 0.33, 0.26), smoothstep(0.55, 0.74, fine * 0.65 + (1.0 - broad) * 0.35) * 0.75);
+  c *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.14, abs(fine - 0.45))) * detail;
+  c *= 1.0 - 0.26 * smoothstep(0.55, 0.8, noise3(q * 4.8 + 23.0)) * detail;
+  return mix(skin, c, much);
 }
 ${embossed}
 /** Sunlight bent by the waves into a moving net. It falls on whatever faces up, and thins out with depth. */

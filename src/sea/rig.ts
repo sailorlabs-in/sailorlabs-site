@@ -39,7 +39,7 @@ export interface Part {
   faces: Face[];
   tint: string | ((middle: Point) => string);
   /** How far it's skin or plating: that takes on the mood colour and has a texture. 0 leaves it plain. */
-  mood?: number;
+  mood?: number | ((p: Point) => number);
   /** The bone it hangs on, or two bones and how much of the second. */
   on: string | ((p: Point) => [string, string, number]);
 }
@@ -132,6 +132,10 @@ void main() {
   float detail = uHide.z * vBody.w * (1.0 - smoothstep(0.22, 0.75, length(fwidth(vBody.xyz)) * uHide.y * 1.6));
   float high = detail > 0.01 ? relief(vBody.xyz) : 0.6;
   vec3 skin = vTint * mix(1.0, 0.62 + 0.62 * high, detail);
+  if (uHide.x > 4.5 && uHide.x < 5.5) {
+    skin = mottled(vBody.xyz, vTint, vBody.w, detail);
+    n = embossed(n, vWorld, high * 0.015, detail);
+  }
   float lit = 0.5 + 0.55 * clamp(dot(n, normalize(vec3(-0.4, 0.75, 0.55))), 0.0, 1.0);
   vec3 shade = mix(uWaterTop * 0.8 + 0.2, vec3(0.42, 0.55, 0.85), uAir);
   vec3 c = skin * mix(shade, vec3(1.0), lit) * lit;
@@ -169,7 +173,7 @@ export function rig(joints: Joint[], parts: Part[], shared: Record<string, IUnif
       for (const p of face) {
         const [first, second, share] = typeof part.on === 'string' ? [part.on, part.on, 0] : part.on(p);
         position.push(...p);
-        tint.push(colour.r, colour.g, colour.b, part.mood ?? 0);
+        tint.push(colour.r, colour.g, colour.b, typeof part.mood === 'function' ? part.mood(p) : (part.mood ?? 0));
         index.push(order.indexOf(first), order.indexOf(second), 0, 0);
         weight.push(1 - share, share, 0, 0);
       }
