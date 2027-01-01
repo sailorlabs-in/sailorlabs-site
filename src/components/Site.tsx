@@ -5,6 +5,8 @@ import { dive } from '../lib/dive';
 import { createLoading } from '../lib/loading';
 import { createMusic } from '../lib/music';
 import { GITHUB, PRODUCTS, PROJECTS } from '../lib/products';
+import { choose, chosen, useStill } from '../lib/settings';
+import { pageOf } from '../lib/studies';
 import type { Sea } from '../sea/scene';
 import { DepthLine } from './DepthLine';
 import { Header } from './Header';
@@ -17,31 +19,12 @@ import { Provide } from './Provide';
 import { Questions } from './Questions';
 import { Stage } from './Stage';
 
-const STILL = 'sailorlabs:still';
 const MUSIC = 'sailorlabs:music';
 const JUMP = 'sailorlabs:jump';
 const THEMES = PRODUCTS.flatMap((p) => p.themes ?? []);
 
-/** The visitor's own choice, or null when they haven't made one. Private windows can refuse storage. */
-function chosen(what: string) {
-  try {
-    const kept = localStorage.getItem(what);
-    return kept === null ? null : kept === 'true';
-  } catch {
-    return null;
-  }
-}
-
-function choose(what: string, on: boolean) {
-  try {
-    localStorage.setItem(what, String(on));
-  } catch {
-    // It still works for this visit.
-  }
-}
-
 export function Site() {
-  const [still, setStill] = useState(false);
+  const [still, setStill] = useStill();
   const [jump, setJump] = useState(true);
   const [music, setMusic] = useState(false);
   const player = useRef<ReturnType<typeof createMusic> | null>(null);
@@ -51,19 +34,7 @@ export function Site() {
   const [theme, setTheme] = useState(0);
   const [blueprint, setBlueprint] = useState(false);
 
-  useEffect(() => {
-    const kept = chosen(STILL);
-    if (kept !== null) return setStill(kept);
-    const prefers = matchMedia('(prefers-reduced-motion: reduce)');
-    const follow = () => setStill(prefers.matches);
-    follow();
-    prefers.addEventListener('change', follow);
-    return () => prefers.removeEventListener('change', follow);
-  }, []);
-
   useEffect(() => setJump(chosen(JUMP) !== false), []);
-
-  useEffect(() => void (document.documentElement.dataset.still = String(still)), [still]);
 
   const play = (on: boolean) => {
     player.current ??= createMusic(setMusic);
@@ -124,10 +95,7 @@ export function Site() {
             name: 'Motion',
             does: 'The sea, animals and camera',
             on: !still,
-            onSwitch: () => {
-              setStill(!still);
-              choose(STILL, !still);
-            },
+            onSwitch: () => setStill(!still),
           },
           {
             id: 'jump',
@@ -192,6 +160,9 @@ export function Site() {
                   <h3>{p.name}</h3>
                   <p>{p.does}</p>
                   <div className="links">
+                    <a href={pageOf(p.id)} aria-label={`How it is made, ${p.name}`}>
+                      How it is made
+                    </a>
                     {p.links.map((l) => (
                       <a key={l.url} href={l.url} aria-label={`${l.label}, ${p.name}`}>
                         {l.label}

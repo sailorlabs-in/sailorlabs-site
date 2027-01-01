@@ -7,6 +7,7 @@ Every file to touch for common changes. Run `npm run typecheck`, `npm test` and 
 | Words | File |
 | :-- | :-- |
 | Products and side projects | `src/lib/products.ts` |
+| A project's own page | `src/lib/studies.ts`. Read the project's code, README or licence first |
 | "What we make" | `src/lib/offers.ts` |
 | "Good questions" | `src/lib/questions.ts`. Check the project's README and licence first |
 | "A message’s journey" steps | `src/lib/message.ts`. There must be one more step than `BEATS` in `src/sea/scroll.ts` |
@@ -25,6 +26,18 @@ Every file to touch for common changes. Run `npm run typecheck`, `npm test` and 
 6. Raise `MAX_BOATS` in `src/sea/shaders.ts`. It's one per product and one for the contact form.
 7. `berthAt()` in `src/sea/mooring.ts` has five berths, and `BOAT_PAPERS` in `src/sea/scene.ts` five colours. Add one to each.
 8. Update the tests that name a side in "who lives where" in `src/sea/sea.test.ts`.
+9. Write its own page (see below). A test fails until it has one.
+
+## Write a project's own page
+
+1. Add an entry to `STUDIES` in `src/lib/studies.ts`, under the project's `id`. The route, the site map and the links follow by themselves.
+2. Give it up to eight `parts`. `kind` picks a model from `PARTS` in `src/sea/parts.ts`, and `at` says where it stands. Every part needs a pipe, and every pair in `along` needs
+   one between them. Stack parts at least 1.6 apart, so there's room for their names.
+3. Write `strengths` and `limits` with the same honesty. Only say what the project's own code, README or licence shows.
+4. A product's screenshot goes on its first `window`. Side projects have a drawn page instead.
+
+For a new model, add it to `PARTS`, about 1.6 wide and high, facing you. `src/lib/studies.test.ts` checks that parts keep apart, that nothing is missing, and that the model
+stays off the words on every shape of screen.
 
 ## Add a section
 
@@ -52,7 +65,7 @@ fails, give the school more room in `spread`, a home further from the others, or
 
 ## Add a setting
 
-1. Add its state to `src/components/Site.tsx`. To remember it, use `chosen()` and `choose()` with a `sailorlabs:` key.
+1. Add its state to `src/components/Site.tsx`. To remember it, use `chosen()` and `choose()` from `src/lib/settings.ts` with a `sailorlabs:` key.
 2. Add it to the `settings` list passed to `Header`, and its `id` to `Setting` in `src/components/Settings.tsx`.
 3. If the scene needs it, pass it to `Stage`. Call a function on `sea.current` from a small effect of its own, or read it through a ref.
    Don't add it to the big effect's dependencies.

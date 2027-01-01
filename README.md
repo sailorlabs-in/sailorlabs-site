@@ -15,11 +15,13 @@ npm run build && npm start
 | Where | What |
 | :-- | :-- |
 | `src/lib/products.ts` | The products, side projects and links. Change the words here |
+| `src/lib/studies.ts` | The words and parts of each project's own page, `/projects/…` |
 | `src/lib/contact.ts` | The contact address |
 | `src/images` | Screenshots printed on the paper sheets |
 | `src/components` | The page: words, links and layout |
 | `src/components/Settings.tsx` | The menu for Music, Motion, Scroll jump and Blueprint |
 | `src/sea/scene.ts` | The 3D world: colours, boats, sheets and the frame loop |
+| `src/sea/study.ts` | The smaller scene on a project's page. `parts.ts` has its models, `tour.ts` its camera |
 | `src/sea/shaders.ts` | How water, sky and paper are drawn |
 | `src/sea/paper.ts` | Folded things: the boat, the sheets, what comes out of them |
 | `src/sea/charms.ts` | The small models beside "What we make" |
@@ -58,7 +60,7 @@ minutes, counted in memory, so several running copies of the site each keep thei
 
 ## Changing things
 
-[docs/recipes.md](docs/recipes.md) has the steps for adding a product, a section, an animal or a setting.
+[docs/recipes.md](docs/recipes.md) has the steps for adding a product, a project's page, a section, an animal or a setting.
 [docs/architecture.md](docs/architecture.md) explains how the page and the scene work together.
 
 `public/sea-day*.webp` are stills of the opening scene, shown until WebGL starts or when it can't.

@@ -1,12 +1,13 @@
 # SailorLabs site: guide for AI agents
 
-One page about SailorLabs' products, drawn as a dive. A single three.js canvas sits behind the whole page. Scrolling
-moves the camera from the surface to the seabed and back up at night. Next.js (App Router), React, TypeScript, three.js.
+One long page about SailorLabs' products, drawn as a dive, and a smaller page about how each project is made. On the long one, a single three.js
+canvas sits behind everything, and scrolling moves the camera from the surface to the seabed and back up at night. On a project's page, scrolling
+takes a 3D model of that project apart. Next.js (App Router), React, TypeScript, three.js.
 
 Read this first. Then read the one that fits the job:
 
 - [docs/architecture.md](docs/architecture.md): how the page and the 3D scene work together, frame by frame.
-- [docs/recipes.md](docs/recipes.md): every file to touch for common changes, such as adding a product, a section, an animal or a setting.
+- [docs/recipes.md](docs/recipes.md): every file to touch for common changes, such as adding a product, a project's page, a section, an animal or a setting.
 
 [README.md](README.md) covers setup, the contact form and opening the site from a phone.
 
@@ -27,13 +28,17 @@ Run `typecheck`, `test` and `build` before you call a change done. There is no l
 | Path | What |
 | :-- | :-- |
 | `src/lib/products.ts`, `offers.ts`, `questions.ts`, `message.ts` | All the words about products. Change copy here, not in components |
-| `src/components/Site.tsx` | The page: section order, the settings and their saved choices |
+| `src/lib/studies.ts` | The words and the parts of each project's own page |
+| `src/components/Site.tsx` | The page: section order and the settings |
+| `src/components/Study.tsx`, `src/app/projects/[id]` | A project's own page, and the bridge to its scene |
+| `src/lib/settings.ts` | Saved choices, shared by both kinds of page |
 | `src/components/Settings.tsx` | The one menu for Music, Motion, Scroll jump and Blueprint |
 | `src/components/Stage.tsx` | The only bridge between the page and the scene |
 | `src/lib/ticks.ts` | One tick of the wheel, one section |
 | `src/sea/stops.ts` | The camera's and the submarine's place at each section, and which animals live there |
 | `src/sea/open-water.ts` | Where the dolphins leap and the whale dives |
 | `src/sea/scene.ts` | The 3D world and its frame loop |
+| `src/sea/study.ts`, `tour.ts`, `parts.ts` | The scene on a project's page, where its camera goes, and the models it's built from |
 | `src/sea/*` | Pure geometry, shaders and motion. No React here |
 | `src/app/globals.css` | All the styles, with the colours at the top |
 | `src/app/api/contact/route.ts` | The only server code: sends the contact form |
@@ -42,7 +47,7 @@ Run `typecheck`, `test` and `build` before you call a change done. There is no l
 ## Rules
 
 **Truth.** Every claim on the page can be checked against the product itself. Don't invent features, numbers, prices, users or
-quotes. Check answers in `questions.ts` against each project's README and licence. SailorScaler was removed on purpose: don't bring it back.
+quotes. Check answers in `questions.ts` and everything in `studies.ts` against each project's README and licence. SailorScaler was removed on purpose: don't bring it back.
 
 **Words.** Elegant and professional, in the quiet voice of a well-written novel, yet short and clear. No contractions in the prose.
 Buttons, settings and errors stay plain. Sentence case. No small label above a heading, no all-caps, no arrows on the ends of links,
@@ -84,7 +89,7 @@ Commit or push only when asked.
   glass, closed at the tip. Don't make it long, pointed or the colour of cream.
 - **`isStill.current` and `jumps.current` in `Stage.tsx` are refs on purpose.** Its big effect must not run again when a setting changes, or
   the whole scene is rebuilt.
-- **`shaders.ts`, `life-shaders.ts`, `skins.ts`, `shore.ts`, `flask.ts` and `charms.ts` have GLSL inside strings.** TypeScript can't check them. A mistake only shows in the
+- **`shaders.ts`, `life-shaders.ts`, `skins.ts`, `shore.ts`, `flask.ts`, `charms.ts` and `study.ts` have GLSL inside strings.** TypeScript can't check them. A mistake only shows in the
   browser console, so open the page after editing one.
 - **Next.js here is newer than most training data.** Its docs are in `node_modules/next/dist/docs`. Check there before using an API from memory.
   three.js is the same: check `node_modules/three/src`.
@@ -97,7 +102,8 @@ Tests cover the maths, not the picture. For anything you can see, run the site a
 2. Click open water: bubbles. Click the submarine, the octopus and the seal: they react. Move the pointer through the fish: they glide away, no jumps.
 3. In Settings, turn off Motion, then Scroll jump. Turn on Blueprint.
 4. Repeat at about 390 × 844.
-5. The console has no errors.
+5. Open a project's page, such as `/projects/vibemessage`. Scroll through it, drag the model, and click one of its parts.
+6. The console has no errors.
 
 To skip the loader while testing, set `sessionStorage['sailorlabs:seen'] = '1'` before the page loads. `html[data-sea='on']` means the
 scene is running.

@@ -49,7 +49,7 @@ CSS and components read these, so changing one changes both.
 | :-- | :-- | :-- |
 | `data-sea` | none while loading, then `on` or `off` | `Stage.tsx` |
 | `data-place` | `day`, `under`, `night` | the scene, through `onPlace` |
-| `data-still` | `true` when Motion is off | `Site.tsx` |
+| `data-still` | `true` when Motion is off | `settings.ts` |
 | `data-blueprint` | present when it's on | `Site.tsx`, 1.8 s late so the words change with the sweep |
 | `data-open` | present once the loader opens | `Loader.tsx` |
 
@@ -115,6 +115,23 @@ the way out, and puts the visitor's choice on again when they return.
 
 `flask.ts` tells it in one go, from 0 to 1: a letter rolls up, drops into a flask and is corked, everybody's float lights up, and sparks carry it to the one who
 was away. `scroll.ts` has the sums: how paper rolls, and which beat of the story the reader has reached.
+
+## A project's own page
+
+`/projects/[id]` is made at build time for every entry in `PRODUCTS` and `PROJECTS`. The words come from `studies.ts`, and `Study.tsx` lays them out as
+ordinary HTML, so the page is whole without the scene. It has a scene of its own, `createStudy()` in `study.ts`, far lighter than the dive. They share the water, the
+plants, the fish and the shaders, and never run together.
+
+- Each `data-beat` element is one stretch of the page. The `beats` list in `Study.tsx` names them in the same order: the closed model, the whole of it, one
+  for each part, one for each step of its story, and the review.
+- `measure()` finds where each stretch holds still, and `routeAt()` gives the place between them, as on the dive. `lookAt()` in `tour.ts` turns that into a camera, and
+  into how far the model has opened.
+- The model stands beside the words, or above them on a tall screen. The picture is moved across the lens with `setViewOffset`, so nothing leans. `hushed()` sinks
+  whatever still ends up behind the words.
+- Pipes join the parts named in `pipes`. During a step, a light goes along its `along`.
+- Names over the parts are HTML, placed each frame through `onLabels` and hidden from screen readers, since the same names are headings below.
+- Dragging turns the model. `pick()` says which part is under the pointer, and a click scrolls to its words.
+- `data-sea`, `data-still` and `data-place` mean what they mean on the dive. Motion and Blueprint are its only settings.
 
 ## Keeping it fast
 

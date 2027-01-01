@@ -89,7 +89,8 @@ function scattered(count: number, sizes: number[], weigh: number[]) {
 }
 const pick = (from: string[], i: number) => new Color(from[i % from.length]);
 
-function crowd(shape: Float32Array, count: number, name: string, place: (i: number) => number[], tints: string[]) {
+/** The same shape many times over, each with its own place and colour. */
+export function crowd(shape: Float32Array, count: number, name: string, place: (i: number) => number[], tints: string[]) {
   const geometry = new InstancedBufferGeometry();
   geometry.instanceCount = count;
   geometry.setAttribute('position', new BufferAttribute(shape, 3));
@@ -101,6 +102,43 @@ function crowd(shape: Float32Array, count: number, name: string, place: (i: numb
   return geometry;
 }
 
+/** The sheet of sand, rolling the way `seabed()` says. */
+export function createFloor(shared: Uniforms) {
+  const ground = new PlaneGeometry(SAND.wide, SAND.deep, SAND.across, SAND.back).rotateX(-Math.PI / 2).translate(0, 0, SAND.z);
+  const heights = ground.getAttribute('position');
+  for (let i = 0; i < heights.count; i++) heights.setY(i, seabed(heights.getX(i), heights.getZ(i)));
+  ground.computeVertexNormals();
+  const floor = new Mesh(ground as BufferGeometry, new ShaderMaterial({ vertexShader: bedVertex, fragmentShader: bedFragment, uniforms: { ...shared, uHide: { value: new Vector4() } } }));
+  floor.frustumCulled = false;
+  // Nearest first: whatever stands in front of the sand hides it, and hidden sand costs nothing.
+  floor.renderOrder = 0.5;
+  return floor;
+}
+
+/** Plants, rocks and the like, each at [x, y, z, size]. */
+export function createPlants(shape: Float32Array, count: number, place: (i: number) => number[], sway: [number, number], skin: string[], shared: Uniforms) {
+  const mesh = new Mesh(
+    crowd(shape, count, 'root', place, skin),
+    new ShaderMaterial({
+      vertexShader: plantVertex,
+      fragmentShader: animalFragment,
+      side: DoubleSide,
+      uniforms: {
+        ...shared,
+        uSway: { value: new Vector2(...sway) },
+        uInk: { value: new Color('#ffffff') },
+        uMark: { value: new Vector4() },
+        uGaze: { value: new Vector3() },
+        uAir: { value: 0 },
+        uHush: { value: 0.5 },
+        uHide: { value: new Vector4(HIDE.growth, 3, 0.8, 0.12) },
+      },
+    }),
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 0.2;
+  return mesh;
+}
 
 /** Everything alive: what's in the sky, at the surface, at each depth and on the seabed. */
 export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
@@ -225,14 +263,7 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
   });
 
   // The seabed and what grows on it.
-  const ground = new PlaneGeometry(SAND.wide, SAND.deep, SAND.across, SAND.back).rotateX(-Math.PI / 2).translate(0, 0, SAND.z);
-  const heights = ground.getAttribute('position');
-  for (let i = 0; i < heights.count; i++) heights.setY(i, seabed(heights.getX(i), heights.getZ(i)));
-  ground.computeVertexNormals();
-  const floor = new Mesh(ground as BufferGeometry, new ShaderMaterial({ vertexShader: bedVertex, fragmentShader: bedFragment, uniforms: { ...shared, uHide: { value: new Vector4() } } }));
-  floor.frustumCulled = false;
-  // Nearest first: whatever stands in front of the sand hides it, and hidden sand costs nothing.
-  floor.renderOrder = 0.5;
+  const floor = createFloor(shared);
   scene.add(floor);
 
   /** Where everything stands so far, so nothing grows up through anything else. The octopus was here first. */
@@ -250,30 +281,11 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
     return best;
   };
   const rooted = (shape: Float32Array, count: number, size: [number, number], sway: [number, number], skin: string[], foot: number, where: (i: number, loose: number) => [number, number]) => {
-    const mesh = new Mesh(
-      crowd(shape, count, 'root', (i) => {
-        const big = size[0] + Math.random() * (size[1] - size[0]);
-        const { x, z } = freeSpot(where, i, foot * big);
-        return [x, seabed(x, z), z, big];
-      }, skin),
-      new ShaderMaterial({
-        vertexShader: plantVertex,
-        fragmentShader: animalFragment,
-        side: DoubleSide,
-        uniforms: {
-          ...shared,
-          uSway: { value: new Vector2(...sway) },
-          uInk: { value: new Color('#ffffff') },
-          uMark: { value: new Vector4() },
-          uGaze: { value: new Vector3() },
-          uAir: { value: 0 },
-          uHush: { value: 0.5 },
-          uHide: { value: new Vector4(HIDE.growth, 3, 0.8, 0.12) },
-        },
-      }),
-    );
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 0.2;
+    const mesh = createPlants(shape, count, (i) => {
+      const big = size[0] + Math.random() * (size[1] - size[0]);
+      const { x, z } = freeSpot(where, i, foot * big);
+      return [x, seabed(x, z), z, big];
+    }, sway, skin, shared);
     scene.add(mesh);
     return mesh;
   };

@@ -517,6 +517,69 @@ html[data-blueprint] .hero .button.primary { background: var(--white); color: va
   .projects ul { grid-template-columns: 1fr; gap: 1.75rem; }
 }
 
+/* A page about one project. The model stands on the right, or on top on a phone, and the words go by beside it. */
+.header.away { color: var(--white); }
+.header.away::before { opacity: 1; }
+.away .on-light { opacity: 0; }
+.away .on-dark { opacity: 1; }
+.stage.deep { background: linear-gradient(#1d62bd, #0b419c 45%, #0a2a68); }
+.part-names span { position: absolute; top: 0; left: 0; opacity: 0; font-weight: 650; line-height: 1.2; white-space: nowrap; text-shadow: 0 0 0.5rem rgb(7 23 58 / 0.95), 0 0 0.1875rem rgb(7 23 58 / 0.9); }
+.study { position: relative; overflow-x: clip; touch-action: pan-y; }
+.beat { --far: 0; display: grid; align-items: center; padding: 5.5rem var(--gutter) 2rem; }
+html[data-sea='on'] .beat { min-height: 100svh; }
+.words { max-width: min(34rem, 42vw); text-shadow: 0 0 1.25rem rgb(11 31 75 / 0.55); }
+html:not([data-sea='on']) .words { max-width: 42rem; }
+.study h1 { font-size: clamp(3rem, 7vw, 6.5rem); letter-spacing: -0.045em; line-height: 0.9; }
+.study h2 { font-size: clamp(2.5rem, 5vw, 4.75rem); }
+.study .beat h3 { font-size: clamp(2rem, 3.4vw, 3.25rem); line-height: 1; }
+.study .links { margin-top: 1.5rem; }
+.study .links .button { text-shadow: none; }
+.study dl { display: grid; gap: 0.25rem; margin-top: 1.75rem; }
+.study dl div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 1rem; padding-top: 0.375rem; border-top: 1.5px solid rgb(169 205 255 / 0.35); }
+.study dt { color: #cfe2ff; }
+.study dd { margin: 0; font-weight: 600; }
+.made-with { margin-top: 0.75rem; color: #cfe2ff; font-weight: 600; }
+.beat .words > p:not(.does, .made-with), .step p { margin-top: 0.75rem; font-size: clamp(1.125rem, 1.45vw, 1.3125rem); }
+.beat .words > .turn-me { color: #cfe2ff; font-size: 1.125rem; }
+html:not([data-sea='on']) .turn-me { display: none; }
+.step { margin-top: 0; }
+h2 + .step { margin-top: clamp(1.5rem, 5svh, 3rem); }
+.study .beat .step h3 { display: flex; gap: 0.875rem; align-items: center; font-size: clamp(1.625rem, 2.6vw, 2.5rem); }
+.step h3 span { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; background: var(--white); color: var(--navy); font: 650 1.25rem/1 var(--text); letter-spacing: 0; text-shadow: none; }
+.verdict { position: relative; min-height: 100svh; padding: 30svh var(--gutter) max(1.5rem, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgb(7 23 58 / 0.88) 26svh); }
+html:not([data-sea='on']) .verdict { padding-top: 6rem; }
+.sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem clamp(2rem, 6vw, 6rem); margin-top: clamp(1.75rem, 5svh, 3rem); }
+.sides h3 { font-size: 1.75rem; letter-spacing: -0.02em; line-height: 1.1; }
+.sides ul { display: grid; gap: 0.75rem; margin-top: 1rem; }
+.sides li { position: relative; padding-left: 1.75rem; }
+.sides li::before { content: ''; position: absolute; left: 0; top: 0.4em; width: 0.8125rem; height: 0.8125rem; background: linear-gradient(135deg, var(--white) 50%, var(--mist) 50%); clip-path: polygon(0 0, 100% 0, 0 100%); }
+.verdict figure { margin: clamp(3rem, 9svh, 6rem) 0 0; }
+.verdict figure img { display: block; width: min(100%, 64rem); height: auto; }
+.onward { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem 2.5rem; margin-top: clamp(3rem, 9svh, 6rem); padding-top: 1.5rem; border-top: 1.5px solid rgb(169 205 255 / 0.35); }
+.onward a { padding-block: 0.5rem; text-underline-offset: 0.25em; }
+.onward a:first-child { margin-right: auto; font: 600 clamp(2rem, 4.5vw, 4rem)/1 var(--display); letter-spacing: -0.035em; text-decoration: none; }
+@media (hover: hover) { .onward a:first-child:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 0.12em; } }
+.colophon { margin-top: 2rem; }
+
+/* On a tall screen the words pass under the model, so only those being read are shown. */
+@media (max-aspect-ratio: 9/10) {
+  /* The sand is paler than the water, and the words lie over it here. */
+  .stage.deep::after { content: ''; position: absolute; inset: 42% 0 0; background: linear-gradient(transparent, rgb(7 23 58 / 0.42) 22%); pointer-events: none; }
+  html[data-sea='on'] .beat { align-items: start; min-height: 120svh; padding: 60svh var(--gutter) 2rem; }
+  html[data-sea='on'] .first { min-height: 100svh; padding-top: 46svh; }
+  .words { max-width: 38rem; }
+  html[data-sea='on'] .words { opacity: calc(1 - var(--far) * 3.6); }
+  .part-names { font-size: 0.9375rem; }
+}
+@media (max-width: 23rem), (max-aspect-ratio: 9/10) and (max-height: 42rem) { .part-names { font-size: 0.8125rem; } }
+@media (max-width: 45rem) {
+  .study dl div { grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.75rem; }
+  .sides { grid-template-columns: minmax(0, 1fr); }
+  html:not([data-sea='on']) .first { padding-top: 8rem; }
+  .study .links, .study dl { margin-top: 1rem; }
+  .beat .words > p:not(.does, .made-with), .step p { font-size: 1.0625rem; }
+}
+
 .lost { min-height: 100svh; padding: clamp(6rem, 20svh, 12rem) var(--gutter); background: var(--navy); }
 .lost h1 { font-size: clamp(3.25rem, 10vw, 9rem); letter-spacing: -0.045em; }
 .lost .lede { margin-block: 1.5rem 2rem; }
