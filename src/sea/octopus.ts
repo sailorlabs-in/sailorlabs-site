@@ -316,7 +316,9 @@ export function createOctopus(scene: Scene, shared: Record<string, IUniform>, de
       mixer.stopAllAction();
       mesh.skeleton.dispose();
       mesh.geometry.dispose();
-      (mesh.material as ShaderMaterial).dispose();
+      const skin = mesh.material as ShaderMaterial;
+      skin.uniforms.uCloud.value.dispose();
+      skin.dispose();
     },
   };
 }

@@ -91,8 +91,9 @@ While the view holds still, the reflections are drawn every other frame.
   lists those each frame. `crowd.test.ts` plays every stop and fails if anybody touches anybody.
 - `settle()` in `life.ts` gives the water each school needs. The city lowers its towers there, and kelp is planted elsewhere.
 - The submarine keeps to a place on screen, not in the sea. `seatAt()` gives that place for any point on the route, and springs in `submarine.ts` smooth it.
-- The octopus is coloured by `mottled()` in `skins.ts`, in layers: patches, veins and specks. `lying()` in `octopus.ts` says how each arm rests, and
-  `octopus.test.ts` checks that they stay on the sand and out of each other.
+- The octopus is coloured by `mottled()` in `skins.ts`, in layers: patches, veins, specks and pores. They come from `clouds()`, a block of smooth noise made at
+  the start that also holds its own slope. Measuring the slope between pixels instead, as `embossed()` does, shows as small squares up close.
+  `lying()` in `octopus.ts` says how each arm rests, and `octopus.test.ts` checks that they stay on the sand and out of each other.
 - `rig.ts` gives the submarine, the octopus and the seal bones, skin and animation clips, played by three's `AnimationMixer`.
 
 ## The surface
