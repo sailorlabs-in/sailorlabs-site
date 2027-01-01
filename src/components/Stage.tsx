@@ -144,7 +144,7 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
       if (cancelled) return;
       made = createSea(canvas.current, {
         still: isStill.current,
-        look: firstTheme.current.look,
+        look: PRODUCTS[THEMED].themes![0].look,
         prints: PRODUCTS.map(({ name, shot, token, themes }) => ({ name, token, image: (themes ? firstTheme.current.shot : shot).src, aspect: shot.width / shot.height })),
         charms: OFFERS.map((o) => o.id),
         view,
@@ -160,6 +160,7 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
       await made.warm(loading.report);
       if (cancelled) return;
       sea.current = made;
+      made.dress(firstTheme.current.look);
       made.setStill(isStill.current);
       made.start();
       root.dataset.sea = 'on';

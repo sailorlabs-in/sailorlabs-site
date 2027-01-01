@@ -99,6 +99,11 @@ While the view holds still, the reflections are drawn every other frame.
 - `seal.ts` is the seal on the rock. Its clips are `rest` and `call`. It calls now and then, or when it's clicked.
 - `mooring.ts` says where the boats and the submarine lie at night, and how much room each takes. A test checks that nobody's berth touches another's.
 
+## The city
+
+`city.ts` wears the first theme. Another one picked on the page shows only while the section about themes is in view: `draw()` in `scene.ts` changes the city back on
+the way out, and puts the visitor's choice on again when they return.
+
 ## The message
 
 `flask.ts` tells it in one go, from 0 to 1: a letter rolls up, drops into a flask and is corked, everybody's float lights up, and sparks carry it to the one who

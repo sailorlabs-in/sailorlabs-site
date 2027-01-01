@@ -34,7 +34,7 @@ import { BEATS, beatAt } from './scroll';
 import { berthAt, boatRoom, crowding, RIDING, submarineRoom, surfacedAt } from './mooring';
 import { createShore } from './shore';
 import type { Ball, Wall } from './shy';
-import { DEEPEST, posesFor, seatAt } from './stops';
+import { DEEPEST, posesFor, seatAt, STOPS } from './stops';
 import { createOctopus } from './octopus';
 import { createSubmarine } from './submarine';
 import { type Charm, createCharm } from './charms';
@@ -94,7 +94,7 @@ export interface Label {
 
 interface Options {
   still: boolean;
-  /** The theme the city wears first. */
+  /** The theme the city wears, except while another is picked and its section is in view. */
   look: Look;
   prints: Print[];
   charms: Charm[];
@@ -214,6 +214,8 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   const NIGHT = MESSAGE + 1;
   /** Just off the seabed on the way up, the sky above changes from day to night. */
   const DUSK = QUESTIONS + 0.12;
+  /** Where the themes are picked. */
+  const THEMES = STOPS.indexOf('cybercitylight');
   const camera = new PerspectiveCamera(40, 1, 0.1, 220);
 
   const small = Math.min(window.innerWidth, window.innerHeight) < 600;
@@ -829,6 +831,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
 
   let disposed = false;
   let planned = false;
+  let picked = options.look;
   /** Warming up: every stop is drawn once, out of sight, and the page isn't told. */
   let rehearsing = false;
   let fps = 0;
@@ -861,6 +864,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     escort(still ? 0 : dt);
     octopus.mesh.visible = camera.position.y < -30;
     if (octopus.mesh.visible) octopus.step(still ? 0 : dt, lookNow);
+    city.dress(Math.abs(route - THEMES) < 0.35 ? picked : options.look);
     city.step(dt, still);
     hush(view.words);
     city.show(camera.position.y);
@@ -1111,7 +1115,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     },
     /** Lights the city in another theme. */
     dress(look: Look) {
-      city.dress(look);
+      picked = look;
       if (still && running) draw(0);
     },
     /** A question has been opened, or closed with -1. */

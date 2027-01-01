@@ -150,6 +150,7 @@ void main() {
 export function createCity(scene: Scene, shared: Record<string, IUniform>, floor: number, look: Look, small: boolean) {
   const colours = { uBody: { value: new Color(look[0]) }, uA: { value: new Color(look[1]) }, uB: { value: new Color(look[2]) }, uC: { value: new Color(look[3]) } };
   const wanted = look.map((hex) => new Color(hex));
+  let worn = look;
 
   const plots: number[] = [];
   const rises: number[] = [];
@@ -246,6 +247,8 @@ export function createCity(scene: Scene, shared: Record<string, IUniform>, floor
       blocks.visible = traffic.visible = eyeY < -21;
     },
     dress(next: Look) {
+      if (next === worn) return;
+      worn = next;
       next.forEach((hex, i) => wanted[i].set(hex));
     },
     /** Lets the lights change over rather than switch. */
