@@ -13,6 +13,7 @@ Site.tsx            state: still, music, jump, blueprint, theme
  └─ Loader.tsx      progress                        ├─ shore.ts      islands, rocks, sails, whale
                                                     ├─ flask.ts      the message (scroll.ts)
                                                     ├─ city.ts       charms.ts  mooring.ts
+                                                    ├─ open-water.ts where dolphins leap and the whale dives
                                                     └─ shaders.ts    waves.ts   paper.ts
 ```
 
@@ -90,6 +91,9 @@ While the view holds still, the reflections are drawn every other frame.
   lists those each frame. `crowd.test.ts` plays every stop and fails if anybody touches anybody.
 - `settle()` in `life.ts` gives the water each school needs. The city lowers its towers there, and kelp is planted elsewhere.
 - The submarine keeps to a place on screen, not in the sea. `seatAt()` gives that place for any point on the route, and springs in `submarine.ts` smooth it.
+- The octopus is coloured by `mottled()` in `skins.ts`, in layers: patches, veins, specks and pores. They come from `clouds()`, a block of smooth noise made at
+  the start that also holds its own slope. Measuring the slope between pixels instead, as `embossed()` does, shows as small squares up close.
+  `lying()` in `octopus.ts` says how each arm rests, and `octopus.test.ts` checks that they stay on the sand and out of each other.
 - `rig.ts` gives the submarine, the octopus and the seal bones, skin and animation clips, played by three's `AnimationMixer`.
 
 ## The surface
@@ -97,7 +101,15 @@ While the view holds still, the reflections are drawn every other frame.
 - `shore.ts` builds what stands round the open sea: islands, rocks, hills and sails by day, and a whale's tail by night. Each part says what it's made of
   (`KIND`), and the shader draws sand, grass, stone, bark or leaves to match. Rock close to the camera gets a finer texture, read from a block of noise made at the start.
 - `seal.ts` is the seal on the rock. Its clips are `rest` and `call`. It calls now and then, or when it's clicked.
+- `open-water.ts` says where the dolphins leap and the whale dives. Every turn is somewhere new, picked while they're under water. Both keep to deep water, and
+  anything in line with an island stays below its shore on screen, so there's always sea in between. `words()` in `Stage.tsx` tells it what the page covers,
+  so they also keep clear of the greeting and the letter. The islands stand where `coastAt()` puts them.
 - `mooring.ts` says where the boats and the submarine lie at night, and how much room each takes. A test checks that nobody's berth touches another's.
+
+## The city
+
+`city.ts` wears the first theme. Another one picked on the page shows only while the section about themes is in view: `draw()` in `scene.ts` changes the city back on
+the way out, and puts the visitor's choice on again when they return.
 
 ## The message
 

@@ -21,7 +21,7 @@ import {
 } from 'three';
 import { barycentric } from './bary';
 import { noise, plan, quiet, water } from './shaders';
-import { type Hide, rounded, skins } from './skins';
+import { clouds, HIDE, type Hide, rounded, skins, softSkin } from './skins';
 
 export type Point = [x: number, y: number, z: number];
 export type Face = [Point, Point, Point];
@@ -39,7 +39,7 @@ export interface Part {
   faces: Face[];
   tint: string | ((middle: Point) => string);
   /** How far it's skin or plating: that takes on the mood colour and has a texture. 0 leaves it plain. */
-  mood?: number;
+  mood?: number | ((p: Point) => number);
   /** The bone it hangs on, or two bones and how much of the second. */
   on: string | ((p: Point) => [string, string, number]);
 }
@@ -119,6 +119,9 @@ varying vec3 vNormal;
 varying vec4 vBody;
 ${noise}
 ${skins}
+#ifdef SOFT
+${softSkin}
+#endif
 ${water}
 ${quiet}
 ${plan}
@@ -129,9 +132,15 @@ void main() {
   if (dot(n, look) > 0.0) n = -n;
   vec3 soft = normalize(vNormal);
   n = normalize(dot(soft, n) < 0.0 ? -soft : soft);
-  float detail = uHide.z * vBody.w * (1.0 - smoothstep(0.22, 0.75, length(fwidth(vBody.xyz)) * uHide.y * 1.6));
-  float high = detail > 0.01 ? relief(vBody.xyz) : 0.6;
-  vec3 skin = vTint * mix(1.0, 0.62 + 0.62 * high, detail);
+  #ifdef SOFT
+    vec2 slope;
+    vec3 skin = mottled(vBody.xyz, vTint, vBody.w, slope);
+    n = tilted(n, vWorld, slope, 0.012);
+  #else
+    float detail = uHide.z * vBody.w * (1.0 - smoothstep(0.22, 0.75, length(fwidth(vBody.xyz)) * uHide.y * 1.6));
+    float high = detail > 0.01 ? relief(vBody.xyz) : 0.6;
+    vec3 skin = vTint * mix(1.0, 0.62 + 0.62 * high, detail);
+  #endif
   float lit = 0.5 + 0.55 * clamp(dot(n, normalize(vec3(-0.4, 0.75, 0.55))), 0.0, 1.0);
   vec3 shade = mix(uWaterTop * 0.8 + 0.2, vec3(0.42, 0.55, 0.85), uAir);
   vec3 c = skin * mix(shade, vec3(1.0), lit) * lit;
@@ -169,7 +178,7 @@ export function rig(joints: Joint[], parts: Part[], shared: Record<string, IUnif
       for (const p of face) {
         const [first, second, share] = typeof part.on === 'string' ? [part.on, part.on, 0] : part.on(p);
         position.push(...p);
-        tint.push(colour.r, colour.g, colour.b, part.mood ?? 0);
+        tint.push(colour.r, colour.g, colour.b, typeof part.mood === 'function' ? part.mood(p) : (part.mood ?? 0));
         index.push(order.indexOf(first), order.indexOf(second), 0, 0);
         weight.push(1 - share, share, 0, 0);
       }
@@ -185,9 +194,10 @@ export function rig(joints: Joint[], parts: Part[], shared: Record<string, IUnif
 
   const mood = new Color('#ffffff');
   const air = { value: 0 };
+  const soft = hide[0] === HIDE.soft;
   const mesh = new SkinnedMesh(
     geometry,
-    new ShaderMaterial({ vertexShader: crewVertex, fragmentShader: crewFragment, uniforms: { ...shared, uMood: { value: mood }, uHush: { value: hush }, uHide: { value: new Vector4(...hide) }, uAir: air }, side: DoubleSide }),
+    new ShaderMaterial({ vertexShader: crewVertex, fragmentShader: crewFragment, defines: soft ? { SOFT: 1 } : {}, uniforms: { ...shared, ...(soft && { uCloud: { value: clouds() } }), uMood: { value: mood }, uHush: { value: hush }, uHide: { value: new Vector4(...hide) }, uAir: air }, side: DoubleSide }),
   );
   mesh.add(...joints.filter((j) => !j.parent).map((j) => bones.get(j.name)!));
   mesh.updateMatrixWorld(true);

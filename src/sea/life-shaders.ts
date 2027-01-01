@@ -13,9 +13,11 @@ attribute vec4 seed; // place in the circle, then offset
 attribute vec3 tint;
 uniform float uTime;
 uniform vec3 uCentre;
-uniform vec3 uCircle; // how far across, speed, how far back
+uniform vec3 uCircle; // how far across, speed, how far back. For a leap: across, seconds between two, towards you
 uniform vec3 uSwim; // size, beat, sweep
-#if MOVE != ${LEAP}
+#if MOVE == ${LEAP}
+  uniform float uHigh; // how far out of the water
+#else
   attribute vec3 strayed; // how far it has been driven from its place
   attribute vec3 rush; // and how fast it's moving there
 #endif
@@ -31,8 +33,8 @@ void main() {
   #if MOVE == ${LEAP}
     float round = fract(uTime / uCircle.y + seed.x);
     float k = round / 0.17;
-    vec3 ahead = normalize(vec3(-uCircle.x, cos(3.1416 * k) * 7.2, 0.6));
-    vec3 at = uCentre + seed.yzw + vec3(uCircle.x * (0.5 - k), sin(3.1416 * k) * 2.5 - 0.9, k * 0.6);
+    vec3 ahead = normalize(vec3(-uCircle.x, cos(3.1416 * k) * 2.9 * (uHigh + 0.9), uCircle.z));
+    vec3 at = uCentre + seed.yzw + vec3(uCircle.x * (0.5 - k), sin(3.1416 * k) * (uHigh + 0.9) - 0.9, uCircle.z * (k - 0.5));
     if (k > 1.0) at.y = -30.0;
     p.y += sin(uTime * uSwim.y + own + p.x * 1.4) * uSwim.z * (1.0 - smoothstep(-1.2, 0.4, p.x));
   #else

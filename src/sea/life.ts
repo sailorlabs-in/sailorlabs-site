@@ -31,6 +31,7 @@ import {
   WHALE,
 } from './life-shaders';
 import { barycentric } from './bary';
+import { type Box, type Leap, leapAt } from './open-water';
 import { DEN, SAND, seabed } from './sand';
 import { type Ball, createShy, keepApart, keepOut, type School, type Wall } from './shy';
 import { HIDE, type Hide, rounded } from './skins';
@@ -124,6 +125,7 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
         side: DoubleSide,
         uniforms: {
           ...shared,
+          ...(k.move === LEAP && { uHigh: { value: 1 } }),
           uCentre: { value: Array.isArray(k.at) ? new Vector3(...k.at) : new Vector3() },
           uCircle: { value: new Vector3(k.circle[0], k.circle[1], k.circle[2] ?? k.circle[0]) },
           uSwim: { value: new Vector3(...k.swim) },
@@ -146,7 +148,7 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
   const sky = [
     animals({ name: 'Gulls', shape: shapes.gull(), move: FLAP, count: many(7), spread: [3, 1.4, 3], at: [8, 6.4, -15], circle: [7, 0.16], swim: [0.62, 7, 0.75], skin: ['#ffffff'], ink: '#33466f', mark: [0, 0, 0, 0.9], gaze: [0.47, 0.03, 0.018], hide: [HIDE.smooth, 9, 0.25, 0] }),
     animals({ name: 'Gulls', shape: shapes.gull(), move: FLAP, count: many(12), spread: [9, 2.5, 5], at: [-6, 12, -42], circle: [15, -0.09], swim: [0.85, 6, 0.7], skin: ['#f4f8ff'], ink: '#33466f', mark: [0, 0, 0, 0.9], hide: [HIDE.smooth, 9, 0.2, 0] }),
-    animals({ name: 'Dolphins', shape: shapes.dolphin(), move: LEAP, count: 3, spread: [0.6, 0.1, 2.4], at: [6.5, 0, -15], circle: [6.4, 8], swim: [0.95, 5, 0.12], skin: ['#5f86b8', '#6c93c4', '#557cae'], mark: [0, 0, 0.85, 0], gaze: [1.0, 0.02, 0.03], hide: [HIDE.smooth, 4, 0.3, 0.9] }),
+    animals({ name: 'Dolphins', shape: shapes.dolphin(), move: LEAP, count: 3, spread: [0.6, 0.1, 2.4], at: [6.5, 0, -15], circle: [6.4, 8, 0.6], swim: [0.95, 5, 0.12], skin: ['#5f86b8', '#6c93c4', '#557cae'], mark: [0, 0, 0.85, 0], gaze: [1.0, 0.02, 0.03], hide: [HIDE.smooth, 4, 0.3, 0.9] }),
   ];
 
   const water = [
@@ -307,6 +309,10 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
   }));
   const all = [...sky, ...water, ...jellies, floor, ...plants];
 
+  /** The jump the dolphins are at, and where it is. */
+  let leaps = NaN;
+  let leap: Leap | null = null;
+
   const heads = [...sky, ...water, ...jellies].reduce((sum, m) => sum + m.geometry.instanceCount, 0);
 
   return {
@@ -420,6 +426,18 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
       floor.visible = eyeY < -28;
       plants.forEach((m, i) => (m.visible = eyeY < (i ? -31 : -16)));
     },
+    /** Sends the dolphins somewhere else between two jumps, while all of them are under water. */
+    roam(time: number, portrait: boolean, aspect: number, eye: Pose, boats: readonly { x: number; z: number }[], words: () => readonly Box[]) {
+      const { uCentre, uCircle, uHigh } = sky[2].material.uniforms;
+      // Just before the first one sets off, so they know where the boats are.
+      const now = Math.floor(time / uCircle.value.y + 0.1);
+      if (now === leaps) return;
+      leaps = now;
+      leap = leapAt(portrait, aspect, eye, boats, words(), leap);
+      uCentre.value.set(leap.x, 0, leap.z);
+      uCircle.value.set(leap.across, uCircle.value.y, leap.nearer);
+      uHigh.value = leap.high;
+    },
     /** Dolphins that break the surface between two moments, and where. */
     splashes(before: number, now: number) {
       const pod = sky[2];
@@ -430,7 +448,7 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
         const k = (t: number) => (((t / uCircle.value.y + seed.getX(i)) % 1) + 1) % 1 / 0.17;
         const [a, b] = [k(before), k(now)];
         for (const edge of [0.12, 0.88]) {
-          if (a < edge && b >= edge) found.push([uCentre.value.x + seed.getY(i) + uCircle.value.x * (0.5 - edge), uCentre.value.z + seed.getW(i)]);
+          if (a < edge && b >= edge) found.push([uCentre.value.x + seed.getY(i) + uCircle.value.x * (0.5 - edge), uCentre.value.z + seed.getW(i) + uCircle.value.z * (edge - 0.5)]);
         }
       }
       return found;

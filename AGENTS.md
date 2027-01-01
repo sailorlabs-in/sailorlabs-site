@@ -32,6 +32,7 @@ Run `typecheck`, `test` and `build` before you call a change done. There is no l
 | `src/components/Stage.tsx` | The only bridge between the page and the scene |
 | `src/lib/ticks.ts` | One tick of the wheel, one section |
 | `src/sea/stops.ts` | The camera's and the submarine's place at each section, and which animals live there |
+| `src/sea/open-water.ts` | Where the dolphins leap and the whale dives |
 | `src/sea/scene.ts` | The 3D world and its frame loop |
 | `src/sea/*` | Pure geometry, shaders and motion. No React here |
 | `src/app/globals.css` | All the styles, with the colours at the top |
@@ -78,6 +79,7 @@ Commit or push only when asked.
 - **Arms, plants and the city sit on `seabed(x, z)`**, not on `BED`. `BED` is only the average depth.
 - **Nothing may pass through anything.** Animals go through `createShy`, `keepApart` and `keepOut`, which steer them round each other and round what
   `obstacles()` in `scene.ts` lists. The paper round a sheet bends round `uBoat`. New solid things go in `obstacles()`. `crowd.test.ts` checks it.
+- **Dolphins and the whale keep to open water**, and never look as if they were at an island. `open-water.test.ts` checks it on every shape of screen.
 - **The submarine has no face.** Portholes only, no eyes and no mouth. The owner chose this look from a picture. Its front is a small, round dome of sky blue
   glass, closed at the tip. Don't make it long, pointed or the colour of cream.
 - **`isStill.current` and `jumps.current` in `Stage.tsx` are refs on purpose.** Its big effect must not run again when a setting changes, or

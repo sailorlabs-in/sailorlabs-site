@@ -106,6 +106,16 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
       };
     };
 
+    /** What covers the open sea: each line of the greeting and its buttons, or the letter. */
+    const covers = {
+      top: () => {
+        const lines = document.createRange();
+        lines.selectNodeContents(document.querySelector('#top p')!);
+        return [...lines.getClientRects(), ...[...document.querySelectorAll('#top .button')].map((el) => el.getBoundingClientRect())];
+      },
+      contact: () => [document.querySelector('#contact form')!.getBoundingClientRect()],
+    };
+
     /** Everywhere a tick of the wheel can take you: each section, and further down any that's taller than the screen. */
     const spots = () =>
       stops.flatMap((el, i): Spot[] => {
@@ -144,7 +154,7 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
       if (cancelled) return;
       made = createSea(canvas.current, {
         still: isStill.current,
-        look: firstTheme.current.look,
+        look: PRODUCTS[THEMED].themes![0].look,
         prints: PRODUCTS.map(({ name, shot, token, themes }) => ({ name, token, image: (themes ? firstTheme.current.shot : shot).src, aspect: shot.width / shot.height })),
         charms: OFFERS.map((o) => o.id),
         view,
@@ -154,12 +164,14 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
             if (node) node.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
           });
         },
+        words: (stop) => covers[stop](),
         onPlace: (place: Place) => void (root.dataset.place = place),
       });
       loading.report('build', 1);
       await made.warm(loading.report);
       if (cancelled) return;
       sea.current = made;
+      made.dress(firstTheme.current.look);
       made.setStill(isStill.current);
       made.start();
       root.dataset.sea = 'on';
