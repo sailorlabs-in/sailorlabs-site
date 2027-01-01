@@ -101,6 +101,8 @@ interface Options {
   view: () => View;
   onLabels: (labels: Label[]) => void;
   onPlace: (place: Place) => void;
+  /** What the page shows over the open sea by day or by night, in pixels, for the dolphins and the whale to keep clear of. */
+  words: (stop: 'top' | 'contact') => { left: number; right: number; top: number; bottom: number }[];
 }
 
 /** Colours for shallow, then deep, water. */
@@ -547,6 +549,14 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     v.z -= Math.sin(v.yaw) * v.speed * dt;
   }
 
+  /** Where the page has words over the open sea, from -1 to 1. */
+  const words = (stop: 'top' | 'contact') => () =>
+    options.words(stop).map(({ left, right, top, bottom }) => {
+      const { clientWidth: w, clientHeight: h } = canvas;
+      return { left: (left / w) * 2 - 1, right: (right / w) * 2 - 1, high: 1 - (top / h) * 2, low: 1 - (bottom / h) * 2 };
+    });
+  const [greeting, letter] = [words('top'), words('contact')];
+
   function place() {
     poses = posesFor(portrait, camera.aspect);
     home.x = portrait ? 0.1 : Math.min(5, camera.aspect * 2.3);
@@ -564,7 +574,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       }
     });
     city.clear(life.settle(poses, portrait));
-    shore.settle(portrait, camera.aspect);
+    shore.settle(portrait, camera.aspect, poses[NIGHT], letter);
   }
 
   /** Moves a boat aside, a little at a time, for whoever is in its way. */
@@ -920,10 +930,11 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       if (courier.z < -84) courier.away = false;
     }
 
+    if (!night && nearSurface) life.roam(time, portrait, camera.aspect, poses[0], [hero], greeting);
     life.show(camera.position.y, night, route);
     const { balls, walls } = obstacles();
     life.flee(still ? 0 : dt, time, camera.position, scare, balls, walls);
-    if (dt && !night && nearSurface) for (const [x, z] of life.splashes(time - dt, time)) ripple(x, z, 0.7);
+    if (dt && !night && nearSurface) for (const [x, z] of life.splashes(time - dt, time)) ripple(x, z, 0.3);
     sea.visible = nearSurface;
     if (nearSurface) {
       const afloat: Vessel[] = night ? (courier.mesh.visible ? [...fleet, courier] : fleet) : [hero];
@@ -1113,7 +1124,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       s.asked = s.soaking = true;
       if (still && running) draw(0);
     },
-    /** Lights the city in another theme. */
+    /** Lights the city in another theme, for as long as the section about themes is in view. */
     dress(look: Look) {
       picked = look;
       if (still && running) draw(0);

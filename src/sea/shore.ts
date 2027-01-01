@@ -3,6 +3,8 @@ import { barycentric } from './bary';
 import { whale } from './creatures';
 import { ball, type Face, type Point, smooth, tube } from './rig';
 import { createSeal } from './seal';
+import type { Pose } from './journey';
+import { type Box, coastAt, type Dive, diveAt } from './open-water';
 import { noise, plan, water } from './shaders';
 import { embossed, rounded } from './skins';
 import { waveAt, wavesToGLSL } from './waves';
@@ -487,7 +489,7 @@ function hills(): Stuff[] {
 }
 
 /** A whale on its way down, so all you see is its tail. */
-const fluke = (): Stuff[] => [{ faces: loose(whale()).map((f) => f.map(([x, y, z]): Point => [z, -x, y]) as Face), tint: ([, y]) => (y > 2.2 ? '#6f8fbd' : '#4c6c9c'), kind: KIND.hide }];
+const fluke = (): Stuff[] => [{ faces: loose(whale()).map((f) => f.map(([x, y, z]): Point => [z, -x, y]) as Face), tint: ([, y]) => (y > 2.44 ? '#c3d3ea' : y > 2.2 ? '#7f9bc4' : '#4c6c9c'), kind: KIND.hide }];
 
 function build(stuff: Stuff[]) {
   const corners = stuff.reduce((sum, s) => sum + s.faces.length * 3, 0);
@@ -542,7 +544,10 @@ function build(stuff: Stuff[]) {
 
 /** Seconds from one time the whale shows its tail to the next, and how long that takes. */
 const EVERY = 15;
-const DIVE = 6.5;
+const DIVE = 7;
+/** How deep it waits, so that no swell uncovers it, and how far up it then comes, for each unit of its size. */
+const DEPTH = 3.9;
+const LIFT = 2.5;
 
 /** A block of random numbers that joins up with itself on every side. */
 function grains() {
@@ -568,7 +573,6 @@ export function createShore(scene: Scene, shared: Record<string, IUniform>) {
     return mesh;
   });
   tail.name = 'Whale';
-  tail.scale.setScalar(1.95);
   const seal = createSeal(scene, shared);
   const all = [land, islets, rocks, horizon, far, tail, seal.mesh];
   seal.mesh.scale.setScalar(0.64);
@@ -581,6 +585,15 @@ export function createShore(scene: Scene, shared: Record<string, IUniform>) {
   const shoals = [{ x: 0, z: 0, r: 2 }];
   const whaleAt = new Vector3();
   let blown = 0;
+  /** This dive, which one it is, and what's needed to find the next. */
+  let dive: Dive | null = null;
+  let turn = -1;
+  let view = { portrait: false, aspect: 1.6, eye: { x: 0, y: 3.4, z: 14, yaw: 0, pitch: 0.09 } as Pose, words: (): readonly Box[] => [] };
+  const moveOn = () => {
+    dive = diveAt(view.portrait, view.aspect, view.eye, view.words(), dive);
+    tail.scale.setScalar(dive.size);
+    whaleAt.set(dive.x, 0, dive.z);
+  };
 
   return {
     all,
@@ -593,19 +606,12 @@ export function createShore(scene: Scene, shared: Record<string, IUniform>) {
     level: (mesh: Mesh, time: number) => (mesh === rocks ? waveAt(rocks.position.x, rocks.position.z, time).y : 0),
     /** The seal and the whale. */
     heads: 2,
-    settle(portrait: boolean, aspect: number) {
-      if (portrait) {
-        land.position.set(7.2, 0, -74);
-        islets.position.set(-11.5, 0, -92);
-        rocks.position.set(-1.25, 0, 6);
-        whaleAt.set(-2.6, 0, -46);
-      } else {
-        const wide = min(1.15, aspect / 1.6);
-        land.position.set(25 * wide, 0, -50);
-        islets.position.set(7.6 * wide, 0, -68);
-        rocks.position.set(-0.45 * wide, 0, 5.3);
-        whaleAt.set(11.4 * wide, 0, -42);
-      }
+    /** `eye` is where the camera stands at night, for the whale to come up in sight of it, and `words` is what would hide it. */
+    settle(portrait: boolean, aspect: number, eye: Pose, words: () => readonly Box[]) {
+      const coast = coastAt(portrait, aspect);
+      for (const [mesh, at] of [[land, coast.land], [islets, coast.islets], [rocks, coast.rocks]] as const) mesh.position.set(at.x, 0, at.z);
+      view = { portrait, aspect, eye, words };
+      moveOn();
       seal.mesh.position.copy(rocks.position).add(seat);
       Object.assign(shoals[0], { x: rocks.position.x, z: rocks.position.z });
     },
@@ -618,11 +624,19 @@ export function createShore(scene: Scene, shared: Record<string, IUniform>) {
     step(time: number, dt: number, still: boolean): Vector3 | null {
       if (seal.mesh.visible) seal.step(still ? 0 : dt);
       if (!tail.visible) return null;
-      const k = still ? 0.5 : (time % EVERY) / DIVE;
-      const up = k > 1 ? 0 : sin(PI * k) ** 0.8;
-      tail.position.set(whaleAt.x, -6.6 + up * 3.4, whaleAt.z);
-      tail.rotation.set(-0.35 + 0.6 * min(1, k), 0.35, 0.06 * sin(k * 5));
-      if (still || k > 1 || (blown += dt) < 0.5) return null;
+      // It's out of sight when a turn begins, so that's when it swims somewhere else.
+      if (!still && floor(time / EVERY) !== turn) {
+        turn = floor(time / EVERY);
+        moveOn();
+      }
+      const { size, yaw } = dive!;
+      const k = still ? 0.45 : min(1, (time % EVERY) / DIVE);
+      // The tail swings up over the back, hangs a moment, then slips under as the whale swims on and down.
+      const up = smooth(k / 0.4) * (1 - smooth((k - 0.52) / 0.48));
+      const on = (k - 0.45) * 2.2 * size;
+      tail.position.set(whaleAt.x + sin(yaw) * on, (LIFT * up - DEPTH) * size, whaleAt.z + cos(yaw) * on);
+      tail.rotation.set(-0.75 + 0.85 * smooth(k / 0.55), yaw, 0.05 * sin(k * 5), 'YXZ');
+      if (still || k >= 1 || (blown += dt) < 0.5) return null;
       blown = 0;
       return whaleAt;
     },

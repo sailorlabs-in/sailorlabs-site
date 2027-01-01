@@ -13,6 +13,7 @@ Site.tsx            state: still, music, jump, blueprint, theme
  └─ Loader.tsx      progress                        ├─ shore.ts      islands, rocks, sails, whale
                                                     ├─ flask.ts      the message (scroll.ts)
                                                     ├─ city.ts       charms.ts  mooring.ts
+                                                    ├─ open-water.ts where dolphins leap and the whale dives
                                                     └─ shaders.ts    waves.ts   paper.ts
 ```
 
@@ -99,6 +100,9 @@ While the view holds still, the reflections are drawn every other frame.
 - `shore.ts` builds what stands round the open sea: islands, rocks, hills and sails by day, and a whale's tail by night. Each part says what it's made of
   (`KIND`), and the shader draws sand, grass, stone, bark or leaves to match. Rock close to the camera gets a finer texture, read from a block of noise made at the start.
 - `seal.ts` is the seal on the rock. Its clips are `rest` and `call`. It calls now and then, or when it's clicked.
+- `open-water.ts` says where the dolphins leap and the whale dives. Every turn is somewhere new, picked while they're under water. Both keep to deep water, and
+  anything in line with an island stays below its shore on screen, so there's always sea in between. `words()` in `Stage.tsx` tells it what the page covers,
+  so they also keep clear of the greeting and the letter. The islands stand where `coastAt()` puts them.
 - `mooring.ts` says where the boats and the submarine lie at night, and how much room each takes. A test checks that nobody's berth touches another's.
 
 ## The city
