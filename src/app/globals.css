@@ -275,6 +275,16 @@ html[data-sea='on'] .slot img { opacity: 0; }
 .more summary::marker { color: var(--mist); }
 .product .copy .more ul { margin-top: 0.5rem; }
 .more p { margin-top: 0.75rem; color: #cfe2ff; }
+/* It opens and closes smoothly. A grid row can grow from nothing to its full height in every browser that can reach inside. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-still='true']) {
+    & .more::details-content { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.45s var(--settle), content-visibility 0.45s allow-discrete; }
+    & .more[open]::details-content { grid-template-rows: 1fr; }
+    & .more > div { min-height: 0; overflow: clip; opacity: 0; transition: opacity 0.2s; }
+    & .more[open] > div { opacity: 1; transition: opacity 0.35s 0.08s; }
+    @starting-style { .more[open] > div { opacity: 0; } }
+  }
+}
 
 /* Questions. The octopus sits to the right. */
 .questions { min-height: 160svh; padding: 18svh var(--gutter) 10svh; }
