@@ -6,6 +6,7 @@ import type { Tools } from '../lib/pilot';
 import { GITHUB } from '../lib/products';
 import { pageOf, SUBJECTS, subjectOf } from '../lib/studies';
 import { createStudyPage } from '../lib/study-page';
+import { Out } from './Out';
 import { Go, usePage } from './sea';
 import { Year } from './Year';
 
@@ -25,9 +26,9 @@ export function Study({ id }: { id: string }) {
           <p className="does">{intro}</p>
           <div className="links">
             {links.map((l, i) => (
-              <a key={l.url} className={i ? undefined : 'button'} href={l.url}>
+              <Out key={l.url} className={i ? undefined : 'button'} href={l.url}>
                 {l.label}
-              </a>
+              </Out>
             ))}
           </div>
           <dl>
@@ -104,7 +105,7 @@ export function Study({ id }: { id: string }) {
         <nav className="onward" aria-label="More projects">
           <Go href={pageOf(next.id)}>Next, {next.name}</Go>
           <Go href={`/#${product ? id : 'projects'}`}>Return to the dive</Go>
-          <a href={GITHUB}>All of our code</a>
+          <Out href={GITHUB}>All of our code</Out>
         </nav>
         <p className="colophon">© <Year /> SailorLabs</p>
       </section>

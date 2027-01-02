@@ -11,6 +11,7 @@ import { DepthLine } from './DepthLine';
 import { Header } from './Header';
 import { Loader } from './Loader';
 import { Measurements } from './Measurements';
+import { OUT_NOTE } from './Out';
 import { SeaContext } from './sea';
 
 const MUSIC = 'sailorlabs:music';
@@ -97,6 +98,9 @@ export function Shell({ children }: { children: ReactNode }) {
           {place === DIVE ? 'Skip to the products' : 'Skip to how it is made'}
         </a>
       )}
+      <span id={OUT_NOTE} hidden>
+        Opens in a new tab on a computer
+      </span>
       <Loader loading={loading} still={still} sea={pilot.sea} />
       <div className="stage" aria-hidden="true">
         <canvas ref={canvas} tabIndex={-1} />

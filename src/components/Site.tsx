@@ -7,6 +7,7 @@ import { GITHUB, PRODUCTS, PROJECTS } from '../lib/products';
 import { pageOf } from '../lib/studies';
 import { Letter } from './Letter';
 import { Message } from './Message';
+import { Out } from './Out';
 import { ProductStop } from './ProductStop';
 import { Provide } from './Provide';
 import { Questions } from './Questions';
@@ -47,9 +48,9 @@ export function Site() {
             >
               Begin the dive
             </a>
-            <a className="button" href={GITHUB}>
+            <Out className="button" href={GITHUB}>
               Visit our GitHub
-            </a>
+            </Out>
           </div>
         </div>
       </section>
@@ -74,9 +75,9 @@ export function Site() {
                     How it is made
                   </Go>
                   {p.links.map((l) => (
-                    <a key={l.url} href={l.url} aria-label={`${l.label}, ${p.name}`}>
+                    <Out key={l.url} href={l.url} aria-label={`${l.label}, ${p.name}`}>
                       {l.label}
-                    </a>
+                    </Out>
                   ))}
                 </div>
               </li>
@@ -97,12 +98,12 @@ export function Site() {
         <footer>
           <nav aria-label="Footer">
             {PRODUCTS.map((p) => (
-              <a key={p.id} href={p.url}>
+              <Out key={p.id} href={p.url}>
                 {p.name}
-              </a>
+              </Out>
             ))}
-            <a href={GITHUB}>GitHub</a>
-            <a href="#top">Return to daylight</a>
+            <Out href={GITHUB}>GitHub</Out>
+            <Go href="/#top">Return to daylight</Go>
           </nav>
           <p>© <Year /> SailorLabs</p>
         </footer>

@@ -1,4 +1,5 @@
 import { GITHUB } from '../lib/products';
+import { Out } from './Out';
 import { Go } from './sea';
 import { Settings, type Setting } from './Settings';
 
@@ -15,7 +16,7 @@ export function Header({ settings }: { settings: Setting[] }) {
         <Go className="spare" href="/#projects">Projects</Go>
         <Go className="roomy" href="/#questions">Questions</Go>
         <Go href="/#contact">Contact</Go>
-        <a className="extra" href={GITHUB}>GitHub</a>
+        <Out className="extra" href={GITHUB}>GitHub</Out>
       </nav>
       <Settings settings={settings} />
     </header>
