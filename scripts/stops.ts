@@ -6,7 +6,7 @@ import { launch, sleep } from './browser.ts';
 const [folder, size, ...paths] = process.argv.slice(2);
 const [width, height] = size.split('x').map(Number);
 const site = process.env.SITE ?? 'http://localhost:3210';
-const TABS = Number(process.env.TABS ?? 2);
+const TABS = Number(process.env.TABS ?? 3);
 const browser = await launch();
 
 const open = async (where: string) => {

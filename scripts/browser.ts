@@ -32,6 +32,12 @@ const PLACES = [
   '/usr/bin/chromium',
 ];
 export const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+/** Waits for something, but not for ever. The timer is dropped with it, or the script would stay open until it rang. */
+const atMost = async (ms: number, what: Promise<unknown>) => {
+  let timer: NodeJS.Timeout;
+  await Promise.race([what, new Promise<void>((done) => (timer = setTimeout(done, ms)))]);
+  clearTimeout(timer!);
+};
 
 /** GPU=low draws with the built-in graphics of a computer that has two chips, which is what the site has to be fast on. */
 const CHIP = process.env.GPU === 'low' ? ['--force_low_power_gpu'] : [];
@@ -111,12 +117,12 @@ export async function launch({ flags = [] }: { flags?: string[] } = {}) {
       async go(url: string) {
         const done = new Promise<void>((ok) => (loaded = ok));
         await cdp('Page.navigate', { url });
-        await Promise.race([done, sleep(20000)]);
+        await atMost(20000, done);
       },
       async reload() {
         const done = new Promise<void>((ok) => (loaded = ok));
         await cdp('Page.reload');
-        await Promise.race([done, sleep(20000)]);
+        await atMost(20000, done);
       },
       before: (source: string) => cdp('Page.addScriptToEvaluateOnNewDocument', { source }),
       async until<A extends unknown[]>(what: InPage<unknown, A>, ms = 15000, ...args: A) {
@@ -167,7 +173,7 @@ export async function launch({ flags = [] }: { flags?: string[] } = {}) {
   return {
     page,
     async close() {
-      await Promise.race([send('Browser.close').catch(() => {}), sleep(1500)]);
+      await atMost(1500, send('Browser.close').catch(() => {}));
       socket.close();
       child.kill();
       await sleep(300);
