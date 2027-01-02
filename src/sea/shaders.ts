@@ -311,7 +311,7 @@ void main() {
       vec2 rel = sky - start - way * fall * 0.55;
       float back = dot(rel, -way);
       float beside = length(rel + way * back);
-      c += vec3(0.85, 0.93, 1.0) * smoothstep(0.0022, 0.0, beside) * step(0.0, back) * exp(-back * 16.0) * sin(3.1416 * fall / 0.9);
+      c += vec3(0.85, 0.93, 1.0) * smoothstep(0.0022, 0.0, beside) * step(0.0, back) * exp(-back * 16.0) * sin(3.1416 * fall / 0.9) * (1.0 - smoothstep(0.985, 0.996, dot(d, uLightDir))); // never on the moon
     }
     c = mix(c, uHaze * 1.25, cloud * 0.45);
 
@@ -485,12 +485,12 @@ void main() {
   float turned = 0.38 + 0.62 * clamp(dot(n, normalize(uEye - vWorld)) * 1.06, 0.0, 1.0);
   vec3 blank = fibres(vec3(0.93, 0.95, 0.97), vUv * vec2(4.0, 4.0 / uAspect));
   vec3 c = blank;
+  vec3 print = texture2D(uPrint, vUv).rgb, next = texture2D(uNext, vUv).rgb;
   if (gl_FrontFacing) {
-    vec3 print = texture2D(uPrint, vUv).rgb;
     if (uSoak > 0.0) {
       vec2 from = (vUv - vec2(0.0, 0.35)) * vec2(1.0, 1.0 / uAspect);
       float soaked = uSoak * 1.5 - length(from) - 0.16 * noise(vUv * 9.0) - 0.05 * noise(vUv * 40.0);
-      print = mix(print, texture2D(uNext, vUv).rgb, smoothstep(0.0, 0.03, soaked));
+      print = mix(print, next, smoothstep(0.0, 0.03, soaked));
       print += vec3(0.25, 0.5, 0.9) * exp(-abs(soaked) * 45.0) * (1.0 - uSoak);
     }
     c = mix(c, print, uPrinted);

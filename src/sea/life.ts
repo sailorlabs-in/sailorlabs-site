@@ -35,6 +35,7 @@ import { rounded } from './skins';
 import { dressed, type Species, SPECIES, type SpeciesName, tintsOf } from './species';
 import type { Pose } from './journey';
 import { type Home, HOMES, placeOf, posesFor, STOPS } from './stops';
+import { createWhale } from './whale';
 
 type Uniforms = Record<string, IUniform>;
 
@@ -169,11 +170,10 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean, garde
     animals({ of: 'dolphin', count: 4, spread: [1.8, 1, 1.6], at: HOMES.dolphins, circle: [5.6, 0.25, 3] }),
   ];
 
-  // The biggest of all passes once, on the long way up from the seabed. It swims straight on, so its circle is a mere dot that only says which way.
+  // The biggest of all keeps you company on the long way up from the seabed, see whale.ts. Its circle is a mere dot that only says which way.
   const whale = animals({ of: 'humpback', count: 1, spread: [0, 0, 0], at: [0, 0, 0], circle: [-1, 1e-9, 0.1], but: { swim: [3, 0.75, 0.34] } });
   whale.visible = false;
-  /** Where you come from when it passes: up from the seabed is 1, and back down -1. */
-  let met = 0;
+  const company = createWhale();
 
   // They never leave the anemone they were born near.
   const residents = [
@@ -380,9 +380,10 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean, garde
     /** Only what could be in sight is drawn. `here` is how much of the dive's own company is about: on a project's page it has swum off, and the page has its own. */
     show(eyeY: number, night: boolean, route: number, here: number) {
       for (const m of sky) m.visible = !night && eyeY > -2;
-      // Those on the way up would swim right through the stops on the way down, so they wait their turn.
+      // Those on the way up would swim right through the stops on the way down, so they wait their turn. Once it's time to climb, the water is theirs and the whale's.
+      const climbing = route > STOPS.indexOf('questions') + 0.1;
       for (const s of settled) {
-        s.mesh.visible = here > 0.01 && eyeY < 0.5 && Math.abs(s.centre.y - eyeY) < 12 && (s.home.by !== 'message' || route > s.stop - 0.8);
+        s.mesh.visible = here > 0.01 && eyeY < 0.5 && Math.abs(s.centre.y - eyeY) < 12 && (s.home.by === 'message' ? route > s.stop - 0.8 : !climbing);
         const { uSize, uSwim } = s.mesh.material.uniforms;
         if (uSize) uSize.value = s.size * here;
         else (uSwim.value as Vector3).x = s.size * here;
@@ -392,17 +393,15 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean, garde
       for (const mesh of growth) mesh.visible = eyeY < -31;
       for (const mesh of residents) mesh.visible = eyeY < -38;
     },
-    /** Takes the whale past, as you climb from one place to the other, and says where it is. It always swims forward, whichever way you go. `seen` has it there at once, to get it ready. */
-    pass(route: number, from: Pose, to: Pose, seen: boolean): Vector3 | null {
-      const k = route - STOPS.indexOf('questions');
-      whale.visible = seen || (k > 0.1 && k < 0.9);
-      if (!whale.visible) {
-        met = 0;
-        return null;
-      }
-      met ||= k < 0.5 ? 1 : -1;
-      const on = met > 0 ? k : 1 - k;
-      return (whale.material.uniforms.uCentre.value as Vector3).set((from.x + to.x) / 2 + 2 + (on - 0.5) * 17, from.y + (to.y - from.y) * 0.62, (from.z + to.z) / 2 - 9.5);
+    /** Moves the whale on, and says where it is while it's about. `route` is null on the way to somewhere else. `seen` has it in front of you at once, to get it ready. */
+    pass(dt: number, route: number | null, eye: Vector3, still: boolean, seen: boolean): Vector3 | null {
+      const swim = seen ? { x: eye.x, y: eye.y, z: eye.z - 12, ahead: [1, 0] } : company.step(dt, route === null ? null : route - STOPS.indexOf('questions'), eye, still);
+      whale.visible = swim !== null;
+      if (!swim) return null;
+      // The shader reads where it's heading from a circle that's hardly there, so what the circle adds is taken off again.
+      const [across, back] = [(-0.1 * swim.ahead[0]) / Math.sin(0.6), (0.1 * swim.ahead[1]) / Math.cos(0.6)];
+      (whale.material.uniforms.uCircle.value as Vector3).set(across, 1e-9, back);
+      return (whale.material.uniforms.uCentre.value as Vector3).set(swim.x - Math.cos(0.6) * across, swim.y, swim.z - Math.sin(0.6) * back);
     },
     /** Sends the dolphins somewhere else between two jumps, while all of them are under water. */
     roam(time: number, portrait: boolean, aspect: number, eye: Pose, boats: readonly { x: number; z: number }[], words: () => readonly Box[]) {

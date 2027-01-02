@@ -81,7 +81,8 @@ ul { list-style: none; padding: 0; }
 }
 .button:active { scale: 0.97; }
 .button.small { min-height: 2.5rem; padding: 0.375rem 0.875rem; font-size: 1rem; }
-.hero .button { background: transparent; border-color: var(--navy); }
+/* Water moves behind it, so it needs a little paper of its own. */
+.hero .button { background: rgb(255 255 255 / 0.4); border-color: var(--navy); }
 .hero .button.primary { background: var(--navy); color: var(--white); }
 @media (hover: hover) {
   .button:hover { background: var(--mist); border-color: var(--mist); }
@@ -134,6 +135,8 @@ html[data-flight] main { opacity: 0; transition-duration: 0.16s; }
 }
 html[data-place] .header { position: fixed; }
 .header::before { content: ''; position: absolute; z-index: -1; inset: 0 0 -1.75rem; background: linear-gradient(rgb(9 28 72 / 0.94) 35%, transparent); opacity: 0; transition: opacity 0.2s; }
+/* On a phone the menu is a second row, so the dark has to reach further down. */
+@media (max-width: 45rem) { .header::before { background: linear-gradient(rgb(9 28 72 / 0.94) 62%, transparent); } }
 html:is([data-place='under'], [data-place='night'], [data-blueprint]) .header::before { opacity: 1; }
 html:is([data-place='under'], [data-place='night'], [data-blueprint]) .header { color: var(--white); }
 .logo { display: grid; margin-right: auto; }
@@ -433,7 +436,7 @@ html[data-place='day']:not([data-blueprint]) .line a[aria-current]::before { bac
 
 /* Drawn as a blueprint, daylight is blue too */
 html[data-blueprint] .hero { color: var(--white); }
-html[data-blueprint] .hero .button { border-color: var(--white); color: var(--white); }
+html[data-blueprint] .hero .button { background: transparent; border-color: var(--white); color: var(--white); }
 html[data-blueprint] .hero .button.primary { background: var(--white); color: var(--navy); }
 /* The narrowest phones get the mark without the name. */
 @media (max-width: 23.99rem) { .logo { width: 1.625rem; } }
@@ -560,7 +563,7 @@ body:has(main:is(.study, .lost)) {
   & .header::before, & .on-dark { opacity: 1; }
   & .on-light { opacity: 0; }
 }
-body:has(main:is(.study, .lost)) .stage { background: linear-gradient(#1d62bd, #0b419c 45%, #0a2a68); }
+body:has(main:is(.study, .lost)) .stage { background: linear-gradient(#2a84a3, #17557c 45%, #0f3151); }
 .study { position: relative; overflow-x: clip; touch-action: pan-y; }
 .beat { --far: 0; display: grid; align-items: center; padding: 5.5rem var(--gutter) 2rem; }
 html:not([data-sea='off']) .beat { min-height: 100svh; }
@@ -573,11 +576,11 @@ html[data-sea='off'] .words { max-width: 42rem; }
 .study .links .button { text-shadow: none; }
 .study dl { display: grid; gap: 0.25rem; margin-top: 1.75rem; }
 .study dl div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 1rem; padding-top: 0.375rem; border-top: 1.5px solid rgb(169 205 255 / 0.35); }
-.study dt { color: #cfe2ff; }
+.study dt { color: #dfebff; }
 .study dd { margin: 0; font-weight: 600; }
-.made-with { margin-top: 0.75rem; color: #cfe2ff; font-weight: 600; }
+.made-with { margin-top: 0.75rem; color: #dfebff; font-weight: 600; }
 .beat .words > p:not(.does, .made-with), .step p { margin-top: 0.75rem; font-size: clamp(1.125rem, 1.45vw, 1.3125rem); }
-.beat .words > .turn-me { color: #cfe2ff; font-size: 1.125rem; }
+.beat .words > .turn-me { color: #dfebff; font-size: 1.125rem; }
 html[data-sea='off'] .turn-me { display: none; }
 .step { margin-top: 0; }
 h2 + .step { margin-top: clamp(1.5rem, 5svh, 3rem); }

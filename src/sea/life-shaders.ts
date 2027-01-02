@@ -118,7 +118,9 @@ void main() {
   n = embossed(n, vWorld, high * 0.03, detail);
 
   float fin = isFish * (1.0 - smoothstep(0.006, 0.03, abs(vBody.z)));
-  vec3 c = lit(skin, n, mix(0.72, 1.0, high), max(uThin, fin * 0.8), vWorld);
+  // Animals get a little more light than the water has left, or they would be nothing but shapes in it.
+  float down = max(0.0, -vWorld.y * uFlip);
+  vec3 c = lightOn(skin, n, mix(0.72, 1.0, high), max(uThin, fin * 0.8), vWorld, daylight(down) * 1.25 + mix(vec3(0.07, 0.06, 0.05), vec3(0.1, 0.12, 0.13), uNight) * smoothstep(0.0, 8.0, down));
   c += wet(n, look, uHide.w, vWorld);
   float eye = distance(vBody.xy, uGaze.xy) / max(uGaze.z, 0.001);
   float hasEye = step(0.001, uGaze.z);

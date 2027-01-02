@@ -116,7 +116,7 @@ vec3 openWater(vec3 d) { return waterAt(d) + mix(uWaterTop, vec3(0.5, 0.9, 1.0),
 
 /** What's left of daylight this far down. Red goes first, then orange and yellow, then green. */
 vec3 daylight(float deep) {
-  vec3 left = exp(-deep * vec3(0.088, 0.033, 0.019)) * exp(-max(deep - 22.0, 0.0) * 0.055);
+  vec3 left = exp(-deep * vec3(0.06, 0.026, 0.017)) * exp(-max(deep - 22.0, 0.0) * 0.042);
   return mix(left, left * vec3(0.16, 0.26, 0.42) + vec3(0.0, 0.004, 0.012), uNight * step(0.01, deep));
 }
 /** Sunlight bent by the waves into a moving net. It falls on whatever faces up, and thins out with depth. */
@@ -181,7 +181,7 @@ vec3 lightOn(vec3 base, vec3 n, float shade, float thin, vec3 world, vec3 day) {
   // Two soft steps of tone, as if laid down one over the other.
   float tone = smoothstep(-0.22, 0.24, face) * 0.55 + smoothstep(0.34, 0.78, face) * 0.45;
   vec3 air = mix(uShade * 0.42, uHaze * 0.5, up) + mix(uShade, uLightColor, 0.55) * fill * mix(0.4, 0.3, uNight);
-  vec3 water = mix(vec3(0.13, 0.24, 0.33), vec3(0.52, 0.8, 0.9), up) + vec3(0.2, 0.24, 0.24) * fill;
+  vec3 water = mix(vec3(0.27, 0.34, 0.38), vec3(0.62, 0.84, 0.9), up) + vec3(0.2, 0.24, 0.24) * fill;
   float net = caustics(world) * under * exp(-deep * 0.055) * max(n.y + 0.3, 0.0) * (1.0 - 0.8 * uNight);
   vec3 c = base * mix(air, water, under) * (0.35 + 0.65 * shade);
   c += base * uLightColor * tone * (0.3 + 0.7 * shade) * mix(0.9, 0.62, under) * mix(1.0, 0.45, uNight);
@@ -234,12 +234,19 @@ float calmOn(vec2 at) {
   // The edge only ever wanders outwards, so the words themselves always lie on quiet water.
   float ragged = noise(at / uTall * 2.6 + uTime * 0.03 + 60.0) * 0.12;
   float off = length(max(abs(at - uQuiet.xy) - uQuiet.zw, 0.0)) / uTall;
-  return (1.0 - smoothstep(0.0, 0.3, off - ragged)) * uCalm;
+  return (1.0 - smoothstep(0.0, 0.24, off - ragged)) * uCalm;
 }
 float calmHere() { return calmOn(gl_FragCoord.xy); }
 /** Quiet, deep water, for words to lie on. */
-vec3 stilled(vec3 d) { return waterAt(d) * mix(vec3(0.44, 0.55, 0.66), vec3(0.3, 0.42, 0.56), smoothstep(3.0, 20.0, -uEye.y)); }
-vec3 calmed(vec3 c, vec3 d) { return mix(c, stilled(d), 0.93 * calmHere()); }
+vec3 stilled(vec3 d) { return waterAt(d) * mix(vec3(0.27, 0.37, 0.46), vec3(0.3, 0.42, 0.54), smoothstep(3.0, 20.0, -uEye.y)); }
+/** Nothing is left behind the words themselves. A hint of an animal there would only look like a shadow. */
+vec3 calmed(vec3 c, vec3 d) {
+  #ifdef PAINTED
+    // The submarine always keeps beside the words, so it only steps back into the dusk.
+    return mix(c, stilled(d), smoothstep(0.3, 1.0, calmHere()) * 0.62);
+  #endif
+  return mix(c, stilled(d), smoothstep(0.0, 0.9, calmHere()) * 0.99);
+}
 /** Something held up to be seen that has sunk back for now: at 1 it's a shape in the water, at 2 it's gone. Behind the words it's gone too. */
 vec3 sunk(vec3 c, vec3 d, float deep) {
   c = mix(c, waterAt(d) * (0.8 + 0.2 * clamp(deep - 1.0, 0.0, 1.0)), min(deep, 1.0));
@@ -256,7 +263,7 @@ vec4 sea(vec3 c, vec3 glow, vec3 world, float line) {
   float away = length(look);
   vec3 d = look / max(away, 0.001);
   if (submerged(d)) {
-    c *= exp(-away * vec3(0.032, 0.01, 0.006));
+    c *= exp(-away * vec3(0.02, 0.007, 0.005));
     c = mix(waterAt(d), c, exp(-away * uMurk)) + glow * exp(-away * vec3(0.05, 0.032, 0.026));
     c = calmed(c, d);
   } else c = mix(c, uHaze, 1.0 - exp(-max(away - 8.0, 0.0) * mix(0.0048, 0.011, uNight))) + glow;

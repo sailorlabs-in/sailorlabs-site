@@ -10,6 +10,7 @@ const CLEAR = 2.8;
 const fragment = /* glsl */ `
 ${LIGHT}
 uniform vec2 uSince; // seconds since the glass came out of the water, and since it went in
+uniform vec2 uAir; // how much air is about: the veil, and the bubbles
 uniform vec3 uDeep, uScatter;
 uniform mat4 uCamera;
 varying vec3 vDir;
@@ -38,14 +39,14 @@ void main() {
     float age = uSince.y;
     // Air that was pulled under with you, rising and thinning out.
     float veil = noise(at * vec2(5.0, 3.5) + vec2(0.0, -age * 2.6)) * 0.6 + noise(at * vec2(13.0, 9.0) + vec2(4.0, -age * 4.4)) * 0.4;
-    a = smoothstep(0.34, 0.8, veil + 0.34 * exp(-under * 3.0)) * exp(-age * 1.9) * 0.7;
+    a = smoothstep(0.34, 0.8, veil + 0.34 * exp(-under * 3.0)) * uAir.x * 0.7;
     c = mix(uWaterTop, vec3(1.0), 0.6) * mix(1.0, 0.35, uNight);
     for (int i = 0; i < 3; i++) {
       float scale = i == 0 ? 4.2 : i == 1 ? 8.5 : 17.0;
       // Big ones rise faster.
       vec2 q = at * scale + vec2(float(i) * 3.7, -age * (i == 0 ? 3.4 : i == 1 ? 4.6 : 6.0) + age * age * 0.2);
       vec2 cell = floor(q);
-      float chance = hash(cell + 3.0), left = (0.16 + 0.1 * float(i) + 0.45 * smoothstep(0.35, 0.7, noise(at * 2.6 + vec2(3.0, -age * 1.5)))) * exp(-age * 1.35);
+      float chance = hash(cell + 3.0), left = (0.16 + 0.1 * float(i) + 0.45 * smoothstep(0.35, 0.7, noise(at * 2.6 + vec2(3.0, -age * 1.5)))) * uAir.y;
       float size = (0.07 + 0.36 * pow(hash(cell + 11.0), 2.0)) * smoothstep(0.0, 0.1, left - chance);
       if (size < 0.02) continue;
       vec2 middle = 0.5 + (vec2(hash(cell + 5.0), hash(cell + 7.0)) - 0.5) * max(0.0, 0.92 - 2.0 * size) + vec2(0.03 * sin(age * 6.0 + chance * 40.0), 0.0);
@@ -120,15 +121,16 @@ void main() {
 /** The glass you look through: the waterline on it, the bubbles that clear as it goes under, and the water that runs off as it comes up. */
 export function createGlass(scene: Scene, now: Moment, uniforms: Record<string, IUniform>) {
   const uSince = { value: new Vector2(99, 99) };
-  const mesh = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ vertexShader: skyVertex, fragmentShader: fragment, uniforms: { ...uniforms, uSince }, transparent: true, depthTest: false, depthWrite: false }));
+  const uAir = { value: new Vector2(0, 0) };
+  const mesh = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ vertexShader: skyVertex, fragmentShader: fragment, uniforms: { ...uniforms, uSince, uAir }, transparent: true, depthTest: false, depthWrite: false }));
   mesh.name = 'Glass';
   mesh.frustumCulled = false;
   mesh.renderOrder = 9;
   scene.add(mesh);
   let sunk: boolean | null = null;
   return {
-    /** `high` is how far the eye is above the water there. `lines` is whether the blueprint is out, which has no weather. */
-    step(high: number, lines: boolean) {
+    /** `high` is how far the eye is above the water there. `lines` is whether the blueprint is out, which has no weather. `rush` is how hard you're being carried through the water, from 0 to 1. */
+    step(high: number, lines: boolean, rush: number) {
       const since = uSince.value;
       since.addScalar(now.dt);
       const under = high < 0;
@@ -138,8 +140,10 @@ export function createGlass(scene: Scene, now: Moment, uniforms: Record<string, 
         else since.x = 0;
       } else if (now.still || sunk === null) since.set(99, 99);
       if (!now.rehearsing) sunk = under;
+      if (rush > 0 && under && since.y > CLEAR) since.y = 0;
+      uAir.value.set(Math.max(Math.exp(-since.y * 1.9), 0.26 * rush), Math.max(Math.exp(-since.y * 1.35), rush));
       // The glass is a dome, so parts of it are still wet when its middle is not.
-      mesh.visible = now.rehearsing ? Math.abs(high) < 6 : !now.still && !lines && (Math.abs(high) < 1.25 || (under ? since.y < CLEAR : since.x < DRY));
+      mesh.visible = now.rehearsing ? Math.abs(high) < 6 : !now.still && !lines && (Math.abs(high) < 1.25 || (under ? since.y < CLEAR || rush > 0.02 : since.x < DRY));
     },
     dispose() {
       mesh.geometry.dispose();

@@ -23,7 +23,7 @@ import { createGlass } from './glass';
 import { DEEPEST, glanceAt, NEARBY, posesFor, type Seat, seatAt, type StopName, STOPS } from './stops';
 import { createSubmarine } from './submarine';
 import { createSurface } from './surface';
-import { secondsFor, type Trip, tripAt, type View3 } from './trip';
+import { pace, secondsFor, type Trip, tripAt, type View3 } from './trip';
 import { waveAt } from './waves';
 
 /** What fills the screen: daylight, open water, or the night sky. */
@@ -80,20 +80,20 @@ interface Options {
 
 /** The water by depth, in metres: looking up, straight ahead and down. Turquoise, then blue, then near-black with violet in it. */
 const WATER: readonly (readonly [deep: number, top: string, mid: string, low: string])[] = [
-  [0, '#8fe3ea', '#2fa6c6', '#0d5f96'],
-  [5, '#6fd6dd', '#1b8db5', '#0b4f86'],
-  [8, '#4cc0d2', '#1479ab', '#0a4379'],
-  [14, '#2f9ac4', '#0f5f9c', '#08346a'],
-  [20, '#1f78b4', '#0c4a86', '#07285a'],
-  [27, '#155a9a', '#0a3872', '#061d48'],
-  [34, '#0f4280', '#0a295c', '#0d1238'],
-  [42, '#0c3166', '#081d48', '#060f2c'],
+  [0, '#9be6e6', '#3fabc0', '#1a6488'],
+  [5, '#80d9d8', '#2c93ac', '#185576'],
+  [8, '#62c5cc', '#257f9f', '#15496a'],
+  [14, '#45a3bd', '#1b6a92', '#113c60'],
+  [20, '#3282a4', '#17557c', '#0f3151'],
+  [27, '#296586', '#164160', '#0d233c'],
+  [34, '#1f4b6e', '#12304d', '#10182f'],
+  [42, '#17385a', '#0d233f', '#081226'],
 ];
 /** The same by moonlight. */
 const MOONLIT: typeof WATER = [
-  [0, '#2d5d96', '#0e3468', '#071d45'],
-  [17, '#28548f', '#0c2d5f', '#07193f'],
-  [42, '#0c3166', '#081d48', '#060f2c'],
+  [0, '#35618c', '#153a61', '#0b2240'],
+  [17, '#315a84', '#143557', '#0b1e39'],
+  [42, '#17385a', '#0d233f', '#081226'],
 ];
 /** How far the city is from the way down, and where the middle of its glow is. */
 const CITY = { x: 0, y: -40, z: -30 };
@@ -154,7 +154,8 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   let place: PlaceId = options.start;
   /** Which stop to head for before the long page is there to say. */
   let aim = 0;
-  let trip: (Trip & { leaving: PlaceId; time: number; route: number }) | null = null;
+  /** `old` is what the long page showed when a trip from one of its sections to another set off, and `met` says that the page has followed. */
+  let trip: (Trip & { leaving: PlaceId; time: number; route: number; old: DiveView | null; met: boolean }) | null = null;
   const view: View3 = { ...STILL };
   const speed: View3 = { ...STILL };
   let fresh = true;
@@ -195,10 +196,12 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   function travel(dive: DiveView | null) {
     const { dt, still } = now;
     now.look.lerp(pointer, still ? 0 : 1 - Math.exp(-2.5 * dt));
-    const wanted = place === DIVE ? (dive ? (still ? Math.round(dive.route) : dive.route) : aim) : stopOf(place);
+    if (trip?.old && dive && (Math.abs(dive.route - aim) < 0.5 || trip.time > 0.6)) trip.met = true;
+    const wanted = place === DIVE ? (dive && (!trip?.old || trip.met) ? (still ? Math.round(dive.route) : dive.route) : aim) : stopOf(place);
     if (trip) {
       trip.time += dt;
-      now.route = mix(trip.route, wanted, smooth(done()));
+      // In step with the camera, so that it's deep down when day turns to night.
+      now.route = mix(trip.route, wanted, pace(done()));
     } else if (still || now.route < 0 || dt === 0 || place !== DIVE) now.route = wanted;
     // Follow the page closely, but never in a jerk.
     else now.route += (wanted - now.route) * (1 - Math.exp(-9 * dt));
@@ -232,7 +235,9 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     scare.set(spot.x, spot.y, spot.z, scare.w + ((still || !pointing ? 0 : 1) - scare.w) * (1 - Math.exp(-3 * dt)));
   }
 
-  const tint = new Color();
+  const [tint, moonlit] = [new Color(), new Color()];
+  /** How far the water has turned from its colours by day to those by night. */
+  let dark = 0;
   function light() {
     const night = now.route > DUSK;
     if (night !== now.night) {
@@ -241,13 +246,15 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       surface.ground(shore.ground(night));
     }
     const deep = Math.max(0, -view.y);
-    const scale = night ? MOONLIT : WATER;
-    const next = Math.max(1, scale.findIndex(([at]) => at >= Math.min(deep, DEEPEST)));
-    const [upper, lower] = [scale[next - 1], scale[next]];
-    const k = Math.min(1, (deep - upper[0]) / (lower[0] - upper[0]));
-    (['uWaterTop', 'uWaterMid', 'uWaterLow'] as const).forEach((key, i) => shared[key].value.set(upper[i + 1] as string).lerp(tint.set(lower[i + 1] as string), k));
-    shared.uRays.value = (night ? 0.16 : 0.78) * Math.exp(-deep * 0.052);
-    shared.uMurk.value = 0.036 + 0.01 * smooth(deep / 36);
+    dark = now.dt && !now.rehearsing ? dark + ((night ? 1 : 0) - dark) * (1 - Math.exp(-5 * now.dt)) : night ? 1 : 0;
+    const from = (scale: typeof WATER, i: number, into: Color) => {
+      const next = Math.max(1, scale.findIndex(([at]) => at >= Math.min(deep, DEEPEST)));
+      const [upper, lower] = [scale[next - 1], scale[next]];
+      return into.set(upper[i] as string).lerp(tint.set(lower[i] as string), Math.min(1, (deep - upper[0]) / (lower[0] - upper[0])));
+    };
+    (['uWaterTop', 'uWaterMid', 'uWaterLow'] as const).forEach((key, i) => from(WATER, i + 1, shared[key].value).lerp(from(MOONLIT, i + 1, moonlit), dark));
+    shared.uRays.value = mix(0.78, 0.16, dark) * Math.exp(-deep * 0.052);
+    shared.uMurk.value = 0.025 + 0.006 * smooth(deep / 36);
     spot.set(CITY.x - view.x, CITY.y - view.y, CITY.z - view.z);
     const off = spot.length();
     shared.uCityWay.value.copy(spot.divideScalar(off));
@@ -259,7 +266,8 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       shared.uPlan.value = now.still || now.dt === 0 ? (planned ? PLAN_REACH : 0) : Math.min(PLAN_REACH, Math.max(0, reach + (planned ? pace : -pace * 1.4)));
     }
     const high = view.y - waveAt(view.x, view.z, now.time).y;
-    glass.step(high, shared.uPlan.value > 0);
+    // Between two sections of the long page, air streams past, and by the time it clears you're there.
+    glass.step(high, shared.uPlan.value > 0, trip?.old ? smooth(done() / 0.3) * (1 - smooth((done() - 0.36) / 0.32)) : 0);
     const here: Water = high < 0 ? 'under' : night ? 'night' : 'day';
     if (here !== water && !now.rehearsing) options.onWater((water = here));
   }
@@ -267,10 +275,14 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   /** The sheets and models the long page keeps room for. They fold away as the camera leaves, and come in as it gets back. */
   function spaces(dive: DiveView | null): Spaces | null {
     const k = done();
+    if (trip?.old && !now.still && (!trip.met || k < 0.28)) return shifted(trip.old, -Math.min(1, k * 4));
     const from = dive ?? (trip?.leaving === DIVE ? last : null);
     if (!from) return last && held.boat ? { sheets: last.sheets.map(gone), charms: last.charms.map(gone), letter: gone(last.letter) } : null;
     if (!trip || now.still) return from;
     const move = place === DIVE ? 1 - smooth((k - 0.3) / 0.7) : -Math.min(1, k * 2.4);
+    return shifted(from, move);
+  }
+  function shifted(from: Spaces, move: number): Spaces {
     const shift = <T extends { approach: number }>(s: T): T => ({ ...s, approach: Math.max(-1, Math.min(1, s.approach + move)) });
     return { sheets: from.sheets.map(shift), charms: from.charms.map(shift), letter: shift(from.letter) };
   }
@@ -291,7 +303,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     // On a smaller work's page, the garden behind the model.
     if (patch) return target.set(patch.x + 2.6 + (now.still ? 0 : 4.6 * Math.sin(now.time * 0.24)), BED + 1.4, patch.z - 5.5);
     // It runs along the whale's side, from its tail to its eye.
-    if (passing && !now.still) return target.copy(passing).add(spot.set(-4 + 9 * smooth((now.route - QUESTIONS - 0.2) / 0.5), -0.6, 1.2));
+    if (passing && !now.still && now.route < QUESTIONS + 0.85) return target.copy(passing).add(spot.set(-4 + 9 * smooth((now.route - QUESTIONS - 0.2) / 0.5), -0.6, 1.2));
     if (place !== DIVE || trip || now.route < PROJECTS - 0.5 || now.route > QUESTIONS + 0.5) return null;
     const round = ROUNDS[now.route < PROJECTS + 0.5 ? 0 : 1];
     if (now.still) return target.set(...round[0]);
@@ -355,9 +367,9 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       shared.uQuiet.value.set(((left + right) / 2) * px, (now.height - (top + bottom) / 2) * px, (Math.max(0, right - left) / 2) * px, (Math.max(0, bottom - top) / 2) * px);
     };
     if (place !== DIVE) {
-      const calm = 0.9 * smooth(done());
+      const calm = smooth(done());
       if (now.portrait) return models.has(place) ? box(0, now.width, now.height * 0.58, now.height, calm) : box(0, now.width, now.height * 0.15, now.height * 0.36, calm);
-      return box(0, now.width * (models.has(place) ? 0.4 : 0.36), now.height * 0.12, now.height * 0.9, calm);
+      return box(0, now.width * (models.has(place) ? 0.42 : 0.36), now.height * 0.12, now.height * 0.9, calm);
     }
     const stop = Math.round(now.route);
     const off = Math.abs(now.route - stop);
@@ -396,7 +408,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     if (!now.night && near) life.roam(now.time, now.portrait, now.aspect, poses[0], [surface.hero], greeting);
     const gone = place === DIVE ? 1 - smooth((done() - 0.55) / 0.35) : smooth((done() - 0.3) / 0.4);
     life.show(camera.position.y, now.night, now.route, 1 - gone);
-    passing = life.pass(place === DIVE && !trip ? now.route : -1, poses[QUESTIONS], poses[QUESTIONS + 1], now.rehearsing && now.route === QUESTIONS);
+    passing = life.pass(now.still ? 0 : dt, trip || place !== DIVE ? null : now.route, camera.position, now.still, now.rehearsing && now.route === QUESTIONS);
     const { balls, walls } = obstacles();
     life.flee(now.still ? 0 : dt, now.time, camera.position, scare, balls, walls);
     if (dt && !now.night && near) for (const [x, z] of life.splashes(now.time - dt, now.time)) surface.ripple(x, z, 0.3);
@@ -409,7 +421,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     if (finish) finish.draw(scene, camera, now.rehearsing ? 0 : dt || 1, Math.min(1, shared.uPlan.value / 40));
     else renderer.render(scene, camera);
     if (now.rehearsing) return;
-    options.onLabels([...names, ...(now.night && near && dive?.names ? surface.names().map((n, i) => ({ ...n, text: options.prints[i].name, show: 1 })) : [])]);
+    options.onLabels([...names, ...(now.night && view.y > 0.6 && dive?.names ? surface.names().map((n, i) => ({ ...n, text: options.prints[i].name, show: 1 })) : [])]);
   }
 
   /** Where the page has words over the open sea, from -1 to 1. */
@@ -624,7 +636,9 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       aim = stop;
       place = to;
       const goal = standing(to === DIVE ? stop : stopOf(to));
-      trip = { from: { ...view }, speed: { ...speed }, seconds: secondsFor(view, goal), leaving, time: 0, route: now.route };
+      const route = to === DIVE ? stop : stopOf(to);
+      const under = (now.route > DUSK) !== (route > DUSK) && Math.max(view.y, goal.y) > -24;
+      trip = { from: { ...view }, speed: { ...speed }, seconds: under ? 2.5 : secondsFor(view, goal), under, leaving, time: 0, route: now.route, old: leaving === DIVE && to === DIVE ? last : null, met: false };
       if (!running) trip = null;
     },
     /** There at once. */

@@ -549,8 +549,8 @@ function build(stuff: Stuff[]) {
 }
 
 /** Seconds from one time the whale shows its tail to the next, and how long that takes. */
-const EVERY = 15;
-const DIVE = 7;
+const EVERY = 19;
+const DIVE = 10;
 /** How deep it waits, so that no swell uncovers it, and how far up it then comes, for each unit of its size. */
 const DEPTH = 3.9;
 const LIFT = 2.5;
@@ -593,7 +593,9 @@ export function createShore(scene: Scene, shared: Record<string, IUniform>) {
   let blown = 0;
   /** This dive, which one it is, and what's needed to find the next. */
   let dive: Dive | null = null;
-  let turn = -1;
+  let turn = NaN;
+  /** When it last came into sight of you. Its first dive begins just after that, so nobody arrives halfway through one. */
+  let since = NaN;
   let view = { portrait: false, aspect: 1.6, eye: { x: 0, y: 3.4, z: 14, yaw: 0, pitch: 0.09 } as Pose, words: (): readonly Box[] => [] };
   const moveOn = () => {
     dive = diveAt(view.portrait, view.aspect, view.eye, view.words(), dive);
@@ -637,14 +639,19 @@ export function createShore(scene: Scene, shared: Record<string, IUniform>) {
     /** Moves the whale on. Returns where it stirs the water, now and then. */
     step(time: number, dt: number, still: boolean): Vector3 | null {
       if (seal.mesh.visible) seal.step(still ? 0 : dt);
-      if (!tail.visible) return null;
+      if (!tail.visible) {
+        since = turn = NaN;
+        return null;
+      }
+      if (since !== since) since = time + 1.2;
+      const clock = max(0, time - since);
       // It's out of sight when a turn begins, so that's when it swims somewhere else.
-      if (!still && floor(time / EVERY) !== turn) {
-        turn = floor(time / EVERY);
+      if (!still && floor(clock / EVERY) !== turn) {
+        turn = floor(clock / EVERY);
         moveOn();
       }
       const { size, yaw } = dive!;
-      const k = still ? 0.45 : min(1, (time % EVERY) / DIVE);
+      const k = still ? 0.45 : min(1, (clock % EVERY) / DIVE);
       // The tail swings up over the back, hangs a moment, then slips under as the whale swims on and down.
       const up = smooth(k / 0.4) * (1 - smooth((k - 0.52) / 0.48));
       const on = (k - 0.45) * 2.2 * size;

@@ -199,30 +199,61 @@ export function createPilot() {
     heading.focus({ preventScroll: true });
   }
 
+  /** Which stop of the dive is at a place on the page. */
+  const stopAt = (y: number) => Math.max(0, STOPS.findLastIndex((id) => (page?.topOf(id) ?? Infinity) <= y + 2));
+
+  /**
+   * Takes the camera straight to another section of the long page. Scrolling there would rush every section past on the way, so the
+   * words leave, the camera makes the trip by itself, and the page is moved on while nobody's reading it. Gives back whether it did.
+   */
+  function cross(y: number, then?: () => void): boolean {
+    const stop = stopAt(y);
+    if (!running() || choices.still || page?.place !== DIVE || stop === now.stop) return false;
+    ticks?.stop();
+    clearTimeout(leaving?.timer);
+    clearTimeout(release);
+    root().dataset.flight = 'out';
+    sea.current!.fly(DIVE, stop);
+    leaving = {
+      timer: setTimeout(() => {
+        leaving = null;
+        jumpTo(y);
+        root().dataset.flight = 'in';
+        release = setTimeout(land, 2600);
+        then?.();
+      }, LEAVE),
+    };
+    return true;
+  }
+
   /** Follows a link. The camera leaves at once, the words after it, and only then does the address change. Gives back whether it did. */
   function depart(href: string): boolean {
     const url = new URL(href, location.href);
     if (url.origin !== location.origin || !page) return false;
     const place = placeAt(url.pathname);
     if (place === page.place && url.pathname === path) {
-      if (leaving) {
+      const id = hashOf(url.hash);
+      const y = id ? page.topOf(id) : 0;
+      // Another section, picked while the last one was still on its way.
+      const onward = y !== null && stopAt(y) !== now.stop;
+      if (leaving && !onward) {
         // They changed their mind before the page changed, so the camera simply comes back.
         clearTimeout(leaving.timer);
         leaving = null;
         sea.current?.fly(place, Math.round(page.along()));
         land();
       }
-      const id = hashOf(url.hash);
-      const y = id ? page.topOf(id) : 0;
       if (y === null) return false;
       if (url.hash !== location.hash) {
         keep();
         history.pushState(null, '', url.pathname + url.hash);
         key = entryKey();
       }
+      const arrive = () => focusOn(id ? document.getElementById(id) : page?.el);
+      if (cross(y, arrive)) return true;
       ticks?.stop();
       window.scrollTo({ top: y, behavior: choices.still ? 'instant' : 'smooth' });
-      focusOn(id ? document.getElementById(id) : page.el);
+      arrive();
       return true;
     }
     back = false;
@@ -310,7 +341,7 @@ export function createPilot() {
       }
       key = entryKey();
       const kept = keptScroll(key);
-      if (kept !== null) jumpTo(kept);
+      if (kept !== null && !cross(kept)) jumpTo(kept);
       return;
     }
     clearTimeout(leaving?.timer);
