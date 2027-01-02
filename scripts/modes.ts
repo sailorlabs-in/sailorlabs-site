@@ -1,5 +1,5 @@
 // Opens every kind of page in every way it has to keep working. Each way has a tab of its own, and they run side by side.
-//   node scripts/modes.ts [still,nogl,noscript,narrow,keys,lost]
+//   node scripts/modes.ts [still,nogl,noscript,narrow,keys,letter,lost]
 import { launch, sleep } from './browser.ts';
 
 const only = process.argv[2]?.split(',');
@@ -15,7 +15,7 @@ const SEEN = `sessionStorage['sailorlabs:seen'] = '1'`;
 const on = () => document.documentElement.dataset.sea === 'on' && !document.querySelector('.loader');
 const settled = () => document.documentElement.dataset.sea !== undefined && !document.querySelector('.loader');
 const browser = await launch();
-const blind = !only || only.includes('nogl') ? await launch({ flags: ['--disable-gpu', '--disable-3d-apis'] }) : null;
+const blind = !only || only.includes('nogl') || only.includes('letter') ? await launch({ flags: ['--disable-gpu', '--disable-3d-apis'] }) : null;
 
 const WAYS: Record<string, () => Promise<void>> = {
   /** Nothing moves by itself, and links change the page at once. */
@@ -124,6 +124,53 @@ const WAYS: Record<string, () => Promise<void>> = {
     const ring = await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
     say(ring !== 'none', 'keys: the focus can be seen');
     await page.close();
+  },
+
+  /** The form: what is missing, a letter that fails, and one that is sent. The server's answer is made up, so nothing ever leaves. */
+  async letter() {
+    const answers = `window.fetch = ((real) => (to, how) => String(to).includes('/api/contact') ? Promise.resolve(new Response(window.__answer, { headers: { 'Content-Type': 'application/json' } })) : real(to, how))(window.fetch)`;
+    const press = () => document.querySelector<HTMLElement>('.letter [type=submit]')!.click();
+    const fill = (answer: string) => {
+      Object.assign(window, { __answer: answer });
+      for (const [name, words] of Object.entries({ name: 'A visitor', email: 'visitor@example.com', message: 'A few words.' })) {
+        const el = document.querySelector<HTMLInputElement>(`.letter [name=${name}]`)!;
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, words);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    };
+    const look = () => {
+      const letter = document.querySelector<HTMLElement>('.letter')!;
+      return { state: letter.dataset.state, folds: letter.dataset.taken === 'true', said: letter.querySelector('.trouble')!.textContent!.length > 20, kept: letter.querySelector('textarea')!.value, focus: document.activeElement?.className || document.activeElement?.getAttribute('name') };
+    };
+    const ways = { moving: { from: browser, still: false }, still: { from: browser, still: true }, nogl: { from: blind ?? browser, still: false } };
+    await Promise.all(
+      Object.entries(ways).map(async ([way, { from, still }]) => {
+        if (way === 'nogl' && !blind) return;
+        const page = await from.page({ still });
+        await page.before(`${SEEN}; ${answers}`);
+        await page.go(`${site}/#contact`);
+        say(await page.until(settled, 40000), `letter, ${way}: the page is up`);
+        await sleep(1200);
+        await page.evaluate(press);
+        await sleep(200);
+        const empty = await page.evaluate(() => [document.querySelectorAll('.letter small').length, document.activeElement?.getAttribute('name')].join());
+        say(empty === '3,name', `letter, ${way}: it says what is missing, and goes to the first, ${empty}`);
+        await page.evaluate(fill, '{"problem":"failed"}');
+        await page.evaluate(press);
+        await sleep(500);
+        const failed = await page.evaluate(look);
+        say(failed.state === 'failed' && failed.said && !failed.folds && failed.kept === 'A few words.', `letter, ${way}: one that fails stays as it was, ${JSON.stringify(failed)}`);
+        await page.evaluate(fill, '{"sent":true}');
+        await page.evaluate(press);
+        await sleep(500);
+        const sent = await page.evaluate(look);
+        say(sent.state === 'sent' && sent.folds === (way === 'moving') && sent.focus === 'sent', `letter, ${way}: one that is sent ${way === 'moving' ? 'folds' : 'says so'}, ${JSON.stringify(sent)}`);
+        // Without WebGL, three.js says so, and so do we.
+        const wrong = page.problems.filter((p) => way !== 'nogl' || !/WebGL context|3D scene could not start/.test(p));
+        say(!wrong.length, `letter, ${way}: console ${wrong.slice(0, 2).join(' | ').slice(0, 400)}`);
+        await page.close();
+      }),
+    );
   },
 
   /** The graphics card lets go, and comes back. */

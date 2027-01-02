@@ -154,11 +154,39 @@ const turns = () => visit(async ({ page, watch, arrive, follow, to }) => {
   // Sections of one page are steps in the history as well.
   await to('blogforge');
   await page.evaluate(() => document.querySelector<HTMLElement>('.header a[href="/#contact"]')!.click());
-  await sleep(1800);
+  await sleep(2800);
   await page.evaluate(() => history.back());
-  await sleep(1200);
+  await sleep(2800);
   const again = await page.evaluate(() => (window as unknown as Checked).__sea.report().route);
   say(Math.abs(again - 2) < 0.2, `back after a link inside the page: ${again.toFixed(2)}`);
+});
+
+/** From section to section with the menu: the page is moved on once, out of sight, and nothing in between is scrolled past. */
+const sections = () => visit(async ({ page, watch, arrive }) => {
+  for (const [id, route] of [['contact', 10], ['questions', 8], ['blogforge', 2], ['top', 0], ['provide', 1]] as const) {
+    await watch();
+    await page.evaluate((i: string) => {
+      const w = window as unknown as { __stops: Set<number> };
+      const mine = (w.__stops = new Set());
+      const until = performance.now() + 1500;
+      const look = () => {
+        mine.add(Math.round(scrollY));
+        if (performance.now() < until) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+      document.querySelector<HTMLElement>(`.header a[href="/#${i}"]`)?.click();
+    }, id);
+    if (!(await page.evaluate((i: string) => !!document.querySelector(`.header a[href="/#${i}"]`)?.getClientRects().length, id))) continue; // A phone's menu is shorter.
+    await sleep(1600);
+    const r = await arrive('/', `the menu to ${id}`);
+    const places = await page.evaluate(() => (window as unknown as { __stops: Set<number> }).__stops.size);
+    say(Math.abs(r.report.route - route) < 0.1 && places <= 2, `  at ${r.report.route.toFixed(2)}, and the page was only ever in ${places} places`);
+  }
+  const out = await page.evaluate(() => {
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a[href^="http"]')];
+    return { all: links.length, here: links.filter((a) => a.target !== '_blank' || !a.relList.contains('noopener')).map((a) => a.href) };
+  });
+  say(out.all > 20 && !out.here.length, `all ${out.all} links to other sites open a new tab ${out.here.slice(0, 3)}`);
 });
 
 /** Each kind of address opened by itself, and again after a refresh in the middle of the page. */
@@ -185,7 +213,7 @@ const addresses = () =>
   );
 
 try {
-  await Promise.all([projects(0), projects(1), turns()]);
+  await Promise.all([projects(0), projects(1), turns(), sections()]);
   await addresses();
 } finally {
   await browser.close();
