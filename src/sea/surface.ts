@@ -11,6 +11,7 @@ import {
   Quaternion,
   type Scene,
   ShaderMaterial,
+  type Texture,
   Vector2,
   Vector3,
   Vector4,
@@ -21,7 +22,7 @@ import { barycentric } from './bary';
 import { colour, type Moment, type Shared } from './moment';
 import { berthAt, boatRoom, crowding, RIDING } from './mooring';
 import { foldBoat } from './paper';
-import { boatFragment, boatVertex, MAX_BOATS, RIPPLES, seaFragment, seaVertex, skyFragment, skyVertex } from './shaders';
+import { boatFragment, boatVertex, MAX_BOATS, MAX_SHOALS, RIPPLES, seaFragment, seaVertex, skyFragment, skyVertex } from './shaders';
 import type { createShore } from './shore';
 import { turnTo } from './trip';
 import { waveAt } from './waves';
@@ -31,7 +32,7 @@ const BOAT_PAPERS = ['#ffffff', '#a9cdff', '#ffd23f', '#ff7a4d', '#ff9ad0'];
 export const MIRRORED = 1;
 
 const PALETTES = {
-  day: { uDeep: '#06357f', uScatter: '#1583e8', uZenith: '#3f8fe8', uSkyTop: '#7fbaf5', uHaze: '#d3e7fa', uLightColor: '#fffbf2', uShade: '#9dbbe6' },
+  day: { uDeep: '#06406f', uScatter: '#1b86b8', uZenith: '#4a97dc', uSkyTop: '#8fcbea', uHaze: '#dfe9e2', uLightColor: '#fff0d4', uShade: '#8fa9d4' },
   night: { uDeep: '#04102b', uScatter: '#154a92', uZenith: '#14306b', uSkyTop: '#0b1f4b', uHaze: '#1c3a75', uLightColor: '#cfe0ff', uShade: '#5478b8' },
 };
 
@@ -91,7 +92,7 @@ export interface Vessel {
 
 
 /** Everything at the top: the sea and the sky, the boats on it, their wakes and what the water mirrors. */
-export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: Shared, now: Moment, boats: number, small: boolean) {
+export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: Shared, now: Moment, boats: number, small: boolean, plain: boolean, clouds: Texture) {
   const mirror = new WebGLRenderTarget(1, 1, { samples: 4 });
   const ripples = Array.from({ length: RIPPLES }, () => new Vector4(0, 0, -99, 0));
   const uniforms = {
@@ -103,6 +104,8 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
     uRipples: { value: ripples },
     uBoats: { value: Array.from({ length: MAX_BOATS }, () => new Vector4(0, 0, 0, 1)) },
     uBoatCount: { value: 0 },
+    uShoals: { value: Array.from({ length: MAX_SHOALS }, () => new Vector4()) },
+    uClouds: { value: clouds },
     uMirror: { value: mirror.texture },
     uScreen: { value: new Vector2(1, 1) },
     uUnproject: { value: camera.projectionMatrixInverse },
@@ -110,7 +113,7 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
   } satisfies Record<string, IUniform>;
   const tinted: Record<keyof typeof PALETTES.day, { value: Color }> = { uDeep: uniforms.uDeep, uScatter: uniforms.uScatter, uZenith: uniforms.uZenith, uSkyTop: uniforms.uSkyTop, uHaze: shared.uHaze, uLightColor: shared.uLightColor, uShade: shared.uShade };
 
-  const sea = new Mesh(seaGeometry(small ? 80 : 130, small ? 80 : 120), new ShaderMaterial({ vertexShader: seaVertex, fragmentShader: seaFragment, uniforms, defines: { OCTAVES: small ? 13 : 19 }, side: DoubleSide }));
+  const sea = new Mesh(seaGeometry(small ? 80 : 130, small ? 80 : 120), new ShaderMaterial({ vertexShader: seaVertex, fragmentShader: seaFragment, uniforms, defines: { OCTAVES: small || plain ? 13 : 19 }, side: DoubleSide }));
   sea.frustumCulled = false;
   sea.renderOrder = 1;
   const sky = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ vertexShader: skyVertex, fragmentShader: skyFragment, uniforms, depthWrite: false }));
@@ -217,7 +220,7 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
       for (const [name, hex] of Object.entries(PALETTES[now.night ? 'night' : 'day'])) tinted[name as keyof typeof tinted].value.set(hex);
       shared.uNight.value = now.night ? 1 : 0;
       // By day the sun stands over the boat. At night the moon hangs over open water.
-      if (!now.night) shared.uLightDir.value.set(now.portrait ? 0.16 : 0.42, now.portrait ? 0.4 : 0.36, -0.86);
+      if (!now.night) shared.uLightDir.value.set(now.portrait ? 0.11 : 0.33, now.portrait ? 0.34 : 0.31, now.portrait ? -0.93 : -0.89);
       else shared.uLightDir.value.set(now.portrait ? 0.1 : 0.2, now.portrait ? 0.45 : 0.3, -0.95);
       shared.uLightDir.value.normalize();
     },
@@ -236,6 +239,8 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
         if (!called) Object.assign(b, { x: x + (x < 0 ? -9 : 9), z, yaw: x < 0 ? 0 : Math.PI });
       });
     },
+    /** Tells the water where the land is. */
+    ground: (shoals: readonly (readonly [x: number, z: number, wide: number, shallows: number])[]) => uniforms.uShoals.value.forEach((v, i) => (shoals[i] ? v.set(...shoals[i]) : v.set(0, 0, 0, 1))),
     moor() {
       Object.assign(hero, { x: home.x, z: home.z, yaw: home.yaw });
     },

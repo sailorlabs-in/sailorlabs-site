@@ -48,7 +48,8 @@ ${wavesToGLSL()}
 /** Above zero where the lens is under. The lens is a dome in front of the eye, so the waterline crosses the picture. */
 float wetness(vec3 eye, vec3 d, float t) {
   vec3 glass = eye + d * 1.5;
-  return seaHeight(glass.xz, t) - glass.y;
+  // It slops about a little as it climbs.
+  return seaHeight(glass.xz, t) - glass.y + 0.03 * sin(d.x * 7.0 + t * 2.3) + 0.014 * sin(d.x * 17.0 - t * 3.7);
 }`;
 
 /** The light and the water, for a fragment shader. */
@@ -179,7 +180,7 @@ vec3 lightOn(vec3 base, vec3 n, float shade, float thin, vec3 world, vec3 day) {
   float face = dot(n, sun), up = 0.5 + 0.5 * n.y, fill = smoothstep(-0.55, 0.8, dot(n, FILL));
   // Two soft steps of tone, as if laid down one over the other.
   float tone = smoothstep(-0.22, 0.24, face) * 0.55 + smoothstep(0.34, 0.78, face) * 0.45;
-  vec3 air = mix(uShade * 0.42, uHaze * 0.5, up) + mix(uShade, uLightColor, 0.55) * fill * mix(0.62, 0.3, uNight);
+  vec3 air = mix(uShade * 0.42, uHaze * 0.5, up) + mix(uShade, uLightColor, 0.55) * fill * mix(0.4, 0.3, uNight);
   vec3 water = mix(vec3(0.13, 0.24, 0.33), vec3(0.52, 0.8, 0.9), up) + vec3(0.2, 0.24, 0.24) * fill;
   float net = caustics(world) * under * exp(-deep * 0.055) * max(n.y + 0.3, 0.0) * (1.0 - 0.8 * uNight);
   vec3 c = base * mix(air, water, under) * (0.35 + 0.65 * shade);
@@ -250,7 +251,7 @@ vec4 sea(vec3 c, vec3 glow, vec3 world, float line) {
     c *= exp(-away * vec3(0.032, 0.01, 0.006));
     c = mix(waterAt(d), c, exp(-away * uMurk)) + glow * exp(-away * vec3(0.05, 0.032, 0.026));
     c = calmed(c, d);
-  } else c = mix(c, uHaze, 1.0 - exp(-max(away - 8.0, 0.0) * mix(0.0062, 0.011, uNight))) + glow;
+  } else c = mix(c, uHaze, 1.0 - exp(-max(away - 8.0, 0.0) * mix(0.0048, 0.011, uNight))) + glow;
   return vec4(planned(max(c, 0.0), line, away), 1.0);
 }
 vec4 sea(vec3 c, vec3 world, float line) { return sea(c, vec3(0.0), world, line); }`;

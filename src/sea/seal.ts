@@ -1,4 +1,4 @@
-import { AnimationClip, type AnimationAction, AnimationMixer, type IUniform, type Scene, Vector3 } from 'three';
+import { AnimationClip, type AnimationAction, AnimationMixer, Color, type IUniform, type Scene, Vector3 } from 'three';
 import { seal, sealArms, sealTail } from './creatures';
 import { ball, type Face, type Joint, letGo, over, type Part, type Point, rig, sizes, smooth, tube, turns } from './rig';
 import { HIDE } from './skins';
@@ -7,6 +7,7 @@ const { sin, cos, PI } = Math;
 const TURN = 2 * PI;
 const SIDES = [['A', 1], ['B', -1]] as const;
 const DARK = '#151c2b';
+const [CREAM, BROWN] = [new Color('#e6dcc4'), new Color('#7d7065')];
 
 /** It lies along x with its nose at +x, about two and a half long. */
 const joints: Joint[] = [
@@ -34,10 +35,10 @@ const onBody = ([x, y]: Point): [string, string, number] => {
 };
 
 function parts(): Part[] {
-  // Pale underneath, slate along the back.
+  // Cream underneath, and brown grey along the back, where the hair has faded in the sun.
   const coat = ([x, y]: Point) => {
     const under = y - (x > 0.4 ? 0.1 + (x - 0.4) * 0.95 : 0.1);
-    return under < -0.02 ? '#d9d6cf' : under < 0.06 ? '#c3c4c6' : under < 0.14 ? '#abb0b9' : '#959ca9';
+    return `#${CREAM.clone().lerp(BROWN, smooth((under + 0.05) / 0.2)).getHexString()}`;
   };
   const eye = (s: number): Point => [0.958, 0.882, 0.116 * s];
   return [
@@ -46,16 +47,16 @@ function parts(): Part[] {
       const mine = (faces: Face[]) => faces.filter((f) => (f[0][2] + f[1][2] + f[2][2]) * s > 0);
       const [x, y, z] = eye(s);
       return [
-        { faces: mine(loose(sealArms())), tint: '#878f9d', mood: 0.6, on: `arm${side}` },
-        { faces: mine(loose(sealTail())), tint: '#878f9d', mood: 0.6, on: ([a]) => ['tail', `foot${side}`, smooth((-1.06 - a) / 0.14)] },
+        { faces: mine(loose(sealArms())), tint: '#75695e', mood: 0.6, on: `arm${side}` },
+        { faces: mine(loose(sealTail())), tint: '#75695e', mood: 0.6, on: ([a]) => ['tail', `foot${side}`, smooth((-1.06 - a) / 0.14)] },
         // Big dark eyes with the sky in them, in a paler ring
-        { faces: ball([x - 0.004, y, z - 0.006 * s], [0.046, 0.047, 0.027], 16, 11), tint: '#c9cbd0', on: 'head' },
+        { faces: ball([x - 0.004, y, z - 0.006 * s], [0.046, 0.047, 0.027], 16, 11), tint: '#c2b7a5', on: 'head' },
         { faces: ball([x + 0.008, y, z + 0.004 * s], [0.037, 0.039, 0.029], 18, 12), tint: DARK, on: 'head' },
         { faces: ball([x + 0.032, y + 0.016, z + 0.021 * s], [0.0085, 0.0095, 0.0075], 8, 6), tint: '#ffffff', on: 'head' },
         // Eyelids, flat until it blinks
-        { faces: ball([x + 0.009, y + 0.012, z + 0.005 * s], [0.041, 0.045, 0.033], 14, 9), tint: '#9aa1ad', on: 'lids' },
+        { faces: ball([x + 0.009, y + 0.012, z + 0.005 * s], [0.041, 0.045, 0.033], 14, 9), tint: '#887c70', on: 'lids' },
         // Plump cheeks, the dots its whiskers grow from, and the whiskers
-        { faces: ball([1.066, 0.768, 0.043 * s], [0.066, 0.05, 0.052], 18, 12), tint: '#cfcfd0', on: 'head' },
+        { faces: ball([1.066, 0.768, 0.043 * s], [0.066, 0.05, 0.052], 18, 12), tint: '#d8ceba', on: 'head' },
         ...Array.from({ length: 9 }, (_, i): Part[] => {
           const [row, k] = [Math.floor(i / 3), i % 3];
           const from: Point = [1.092 - k * 0.026, 0.788 - row * 0.017, (0.078 + k * 0.012 - row * 0.002) * s];
@@ -66,13 +67,13 @@ function parts(): Part[] {
           ];
         }).flat(),
         // An ear is only a small fold, and a fingernail on each toe
-        { faces: ball([0.832, 0.872, 0.158 * s], [0.016, 0.011, 0.009], 8, 6), tint: '#6d7482', on: 'head' },
+        { faces: ball([0.832, 0.872, 0.158 * s], [0.016, 0.011, 0.009], 8, 6), tint: '#63594f', on: 'head' },
         { faces: ball([1.144, 0.81, 0.013 * s], [0.009, 0.0075, 0.006], 8, 6), tint: '#05070c', on: 'head' },
       ];
     }),
     { faces: ball([1.122, 0.812, 0], [0.026, 0.023, 0.034], 16, 11), tint: DARK, on: 'head' },
     // The lower jaw, and the line where the mouth closes
-    { faces: ball([1.02, 0.722, 0], [0.082, 0.036, 0.056], 18, 12), tint: '#d6d3cc', on: 'jaw' },
+    { faces: ball([1.02, 0.722, 0], [0.082, 0.036, 0.056], 18, 12), tint: '#ded4bf', on: 'jaw' },
     { faces: ball([1.02, 0.734, 0], [0.074, 0.02, 0.048], 14, 8), tint: '#7a3540', on: 'jaw' },
   ];
 }
@@ -115,7 +116,7 @@ function clips() {
   return { rest, call };
 }
 
-/** A harbour seal. It rests, looks about, blinks and pats the rock, and calls out now and then. */
+/** A monk seal, of the kind that sleeps on beaches under palms, in Hawaii. It rests, looks about, blinks and pats the rock, and calls out now and then. */
 export function createSeal(scene: Scene, shared: Record<string, IUniform>) {
   const { mesh } = rig(joints, parts(), shared, [HIDE.fur, 7, 1, 0.5]);
   mesh.name = 'Seal';

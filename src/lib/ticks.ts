@@ -4,6 +4,8 @@ export interface Spot {
   to: number;
   /** Seconds it takes to play through, for the part of the page that scrolling animates. */
   plays?: number;
+  /** At least this many seconds to get past its near edge, where there's something to see on the way. */
+  slow?: number;
 }
 
 /** Where one tick goes from here, or null if there's nothing further that way. */
@@ -94,7 +96,9 @@ export function scrollByTicks(spotsNow: () => Spot[], on: () => boolean, busy: (
     const from = frame && !playing ? window.scrollY : edgeOf(spots, here, way);
     playing = false;
     const screens = Math.abs(next.y - from) / window.innerHeight;
-    glide(from, next.y, Math.min(2.2, 1 + screens * 0.4), ease, () => {
+    // The way is the same in both directions, and it belongs to the spot at its far end.
+    const slow = (way > 0 ? next.spot : spots.find((s) => s.from > next.y + 2))?.slow ?? 0;
+    glide(from, next.y, Math.max(slow, Math.min(2.2, 1 + screens * 0.4)), ease, () => {
       const { plays, to } = next.spot;
       if (way < 0 || !plays) return;
       playing = true;

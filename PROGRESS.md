@@ -29,6 +29,18 @@ What this is: the rebuild asked for on 2 January 2027, on the branch `deeper-sea
    `garden.ts` plants them with one material. What stands on the sand shades it. The submarine hangs over the reef, and its lamp goes from one thing to the next, or follows the
    pointer. The octopus is the colour of its sand and flushes red when looked at. Clownfish live in an anemone.
 
+5. **The first screen and going under.** Clouds are painted once into a picture as the page loads (`clouds.ts`) and only looked up after that. The sea has green patches, shallows and foam
+   round land, the paper boat is wet up to an uneven line, and the trade wind has leant every palm the same way. `glass.ts` is the glass you look through: the waterline climbing it, the
+   bubbles that clear, and the water that runs off on the way up. Just below the surface you look back at the round window of sky. A tick through the surface takes 2.9 s.
+
+### Measured after step 5, at 1440 x 900
+
+| | RTX 3060, `rich` | UHD 770, `plain` |
+| :-- | :-- | :-- |
+| Sea is up, first visit / again | 2.6 to 3.9 s / 1.3 s | 2.6 to 2.9 s / 1.2 s |
+| First screen | 120 fps, 3.0 ms | 60, 12.1 ms |
+| Contact | 120 fps, 2.9 ms | 60, 13.1 ms |
+
 ### Measured after step 4, at 1440 x 900
 
 | | RTX 3060, `rich` | UHD 770, `plain` |
@@ -41,6 +53,7 @@ What this is: the rebuild asked for on 2 January 2027, on the branch `deeper-sea
 
 - The crabs and orange starfish of no known kind are gone. Blue sea stars (Linckia), which live all over the Indo-Pacific, took their place.
 - Coral with no name became staghorn, table, brain and leaf coral, sea fans, soft coral, feather stars, giant clams and Christmas tree worms, all from the Indo-Pacific.
+- The harbour seal is a Hawaiian monk seal. Harbour seals live in cold northern seas.
 - The kelp is now giant kelp, which in that ocean grows only in the cool south, off Australia and New Zealand. It would not stand beside a warm reef. It stays because the brief asks for it.
 
 ## What the forest does that the sea did not
@@ -53,7 +66,7 @@ What this is: the rebuild asked for on 2 January 2027, on the branch `deeper-sea
 
 ## Left
 
-5. The first screen and going under. 6. Every other stop, then the project pages. 7. Sound, the message, the night. 8. Speed, phones, fallbacks, docs.
+6. Every other stop, then the project pages. 7. Sound, the message, the night. 8. Speed, phones, fallbacks, docs.
 
 Small things noticed on the way: jellyfish of the dive swim in front of the model on a phone (`/projects/vibemessage`), and through the camera on trips. The model vanishes
 behind its sheet at the end of a trip home, where the water should hide it. `docs/architecture.md` and `docs/recipes.md` still describe the old `Stage.tsx`.
@@ -66,4 +79,5 @@ behind its sheet at the end of a trip home, where the water should hide it. `doc
 - `node scripts/walk.ts [390x844]` follows every link and proves that it is one sea. 45 seconds.
 - `node scripts/modes.ts` tries every fallback. 20 seconds.
 - `node scripts/speed.ts 1440x900 .` measures loading and frame rates, and `node scripts/weigh.ts 1440x900 .#questions` what each part of a picture costs. `GPU=low` uses the built-in chip.
+- `node scripts/glide.ts <folder> 1440x900 0 1 8` takes eight pictures on the way from the first stop to the second.
 - `node scripts/sheet.ts <out.jpg> <columns> <width> <pictures>` lays them side by side.

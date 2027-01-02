@@ -6,6 +6,9 @@ import type { Page } from './pilot';
 import { PRODUCTS } from './products';
 import type { Spot } from './ticks';
 
+/** Seconds that one tick takes when it goes through the surface. */
+const CROSSING = 2.9;
+
 /** Everywhere a tick can take you in a section that may be taller than the screen. */
 export function partsOf({ from, to }: Stop, wordsEnd: number, last: boolean): Spot[] {
   const screen = window.innerHeight;
@@ -112,7 +115,10 @@ export function createDivePage(el: HTMLElement): Page {
           const more = hold.offsetHeight - screen;
           return more > 2 ? [{ from, to: from }, { from: from + more, to, plays }] : [{ from, to, plays }];
         }
-        return partsOf(holds[i], copies[i].getBoundingClientRect().bottom + window.scrollY, i === stops.length - 1);
+        const parts = partsOf(holds[i], copies[i].getBoundingClientRect().bottom + window.scrollY, i === stops.length - 1);
+        // Through the surface, down at the start and up at the end, there's something to see on the way.
+        if (i === 1 || i === stops.length - 1) parts[0].slow = CROSSING;
+        return parts;
       }),
 
     dive() {

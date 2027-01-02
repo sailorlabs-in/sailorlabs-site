@@ -1,8 +1,11 @@
+import { CLOUDS } from './clouds';
 import { COMMON, LIGHT } from './kit';
 import { PLEATS } from './paper';
 
 export const RIPPLES = 10;
 export const MAX_BOATS = 6;
+/** Land the water knows about: two islands, two stacks and the rocks close by. */
+export const MAX_SHOALS = 9;
 
 /** Rings that spread from the wake and from taps. Returns height, then slope. */
 const ripples = /* glsl */ `
@@ -22,6 +25,34 @@ vec3 rippleAt(vec2 p) {
   return sum;
 }`;
 
+/** The morning sky in any direction. The sea mirrors the same one, with less of the sun in it. */
+export const morning = /* glsl */ `
+uniform vec3 uSkyTop, uZenith;
+uniform sampler2D uClouds;
+vec3 morning(vec3 d, float sun) {
+  float up = max(d.y, 0.0), near = max(dot(d, uLightDir), 0.0);
+  // Cream at the horizon, then sea green, then blue, each washed into the next.
+  float wash = (noise(d.xy * vec2(3.0, 9.0) + 31.0) - 0.5) * 0.07;
+  vec3 c = mix(uHaze, uSkyTop, smoothstep(-0.02, 0.2, up + wash));
+  c = mix(c, uZenith, smoothstep(0.1, 0.55, up + wash * 2.0));
+  c = mix(c, vec3(1.0, 0.80, 0.52), exp(-up * 9.0) * (0.2 + 0.55 * pow(near, 5.0)) * 0.6);
+  // The sun: a small disc, and light that thins out a long way round it.
+  c += uLightColor * (pow(near, 420.0) * 0.5 + pow(near, 70.0) * 0.16 + pow(near, 11.0) * 0.09) * sun;
+  float away = acos(min(near, 1.0));
+  c = mix(c, vec3(1.9, 1.62, 1.12), (1.0 - smoothstep(0.019, 0.0225, away)) * sun);
+  // Two layers of cloud. The nearer one drifts faster.
+  vec2 at = vec2(atan(d.x, -d.z) / ${CLOUDS.round.toFixed(2)} + 0.5, asin(min(up, 1.0)) / ${CLOUDS.up.toFixed(2)});
+  vec4 one = textureLod(uClouds, at + vec2(uTime * 0.00022, 0.0), 0.0), two = textureLod(uClouds, at + vec2(uTime * 0.0005, 0.0), 0.0);
+  float fade = 1.0 - smoothstep(0.85, 1.0, at.y);
+  vec3 dark = mix(uShade, uSkyTop, 0.4), lightest = vec3(1.02, 0.97, 0.88);
+  vec3 puff = mix(dark, lightest, smoothstep(0.1, 0.85, two.w)) + uLightColor * pow(near, 14.0) * 0.16;
+  c = mix(c, puff, two.z * 0.82 * fade);
+  // The bank stands further off, so more of the air is in front of it, most of all at its foot.
+  puff = mix(dark * 0.96, lightest, smoothstep(0.12, 0.8, one.y)) + uLightColor * pow(near, 10.0) * 0.22 * (1.0 - one.x * 0.6);
+  puff = mix(puff, c, 0.16 + 0.62 * exp(-up * 15.0));
+  return mix(c, puff, one.x);
+}`;
+
 export const seaVertex = /* glsl */ `
 ${COMMON}
 varying vec3 vWorld;
@@ -37,13 +68,14 @@ export const seaFragment = /* glsl */ `
 ${LIGHT}
 uniform vec3 uDeep;
 uniform vec3 uScatter;
-uniform vec3 uZenith;
+uniform vec4 uShoals[${MAX_SHOALS}]; // x, z, how wide, and how far out the bottom shows
 uniform vec4 uBoats[${MAX_BOATS}]; // x, z, heading, size
 uniform int uBoatCount;
 uniform sampler2D uMirror;
 uniform vec2 uScreen;
 varying vec3 vWorld;
 ${ripples}
+${morning}
 
 /** Slope of the small waves. Any wave finer than a pixel is left out, so nothing shimmers. */
 vec2 chop(vec2 p, float footprint) {
@@ -82,12 +114,24 @@ void main() {
 
   if (under) {
     // From below you see the sky through a round window, and the deep mirrored outside it.
-    vec2 lean = seaSlope(p, uTime) + chop(p, footprint) * 1.5 + rippleAt(p).yz;
+    vec2 lean = seaSlope(p, uTime) + chop(p, footprint) * 0.75 + rippleAt(p).yz;
     vec3 down = normalize(vec3(lean.x, -1.0, lean.y));
     float facing = dot(down, v);
     float window = smoothstep(0.655, 0.72, facing);
     vec3 out_ = refract(-v, down, 1.33);
-    vec3 above = mix(uHaze, uZenith, smoothstep(0.1, 0.9, out_.y)) + uLightColor * (pow(max(dot(out_, uLightDir), 0.0), 90.0) * 2.0 + pow(max(dot(out_, uLightDir), 0.0), 7.0) * 0.35);
+    // The whole sky is squeezed into it, with the clouds, the sun and, round its edge, a dark ring of everything that stands on the horizon.
+    vec3 sky = normalize(vec3(out_.x, max(out_.y, 0.02), out_.z));
+    float sun = max(dot(sky, uLightDir), 0.0);
+    vec3 above = uNight > 0.5 ? mix(uHaze, uZenith, smoothstep(0.1, 0.9, sky.y)) + uLightColor * smoothstep(0.9965, 0.9985, sun) : morning(sky, 0.0) * 1.08;
+    above += uLightColor * (pow(sun, 90.0) * 1.6 + pow(sun, 7.0) * 0.3) * mix(1.0, 0.5, uNight);
+    above *= mix(vec3(0.62, 0.86, 0.9), vec3(1.0), smoothstep(0.0, 0.3, sky.y + 0.12 * noise(vec2(atan(sky.x, sky.z) * 9.0, 2.0))));
+    // Whatever floats there shuts out the light.
+    for (int i = 0; i < ${MAX_BOATS}; i++) {
+      if (i >= uBoatCount) break;
+      vec2 q = (p - uBoats[i].xy) / uBoats[i].w;
+      q = vec2(cos(uBoats[i].z) * q.x - sin(uBoats[i].z) * q.y, sin(uBoats[i].z) * q.x + cos(uBoats[i].z) * q.y);
+      above *= 1.0 - 0.5 * (1.0 - smoothstep(0.75, 1.25, length(q / vec2(1.9, 0.85))));
+    }
     vec3 within = waterAt(reflect(-v, down)) * 1.3 + uWaterTop * 0.35 * smoothstep(0.1, 0.5, length(lean));
     vec3 seen = mix(within, above, window) + vec3(0.8, 0.95, 1.0) * exp(-pow((facing - 0.67) * 22.0, 2.0)) * 0.25 * (1.0 - 0.7 * uNight);
     vec3 c = mix(openWater(-v), seen, exp(-dist * uMurk * 0.8));
@@ -111,7 +155,7 @@ void main() {
   // What the surface mirrors: sky, light, and the boats.
   vec3 r = reflect(-v, n);
   r.y = abs(r.y);
-  vec3 mirrored = mix(uHaze, uZenith, pow(smoothstep(-0.06, 0.52, r.y), 0.62));
+  vec3 mirrored = uNight > 0.5 ? mix(uHaze, uZenith, pow(smoothstep(-0.06, 0.52, r.y), 0.62)) : morning(r, 0.0);
   vec2 at = gl_FragCoord.xy / uScreen + vec2(n.x, -abs(n.z)) * vec2(0.09, 0.12) * clamp(12.0 / dist, 0.2, 1.0);
   vec4 boat = texture2D(uMirror, at);
 
@@ -120,8 +164,26 @@ void main() {
   float through = pow(max(dot(v, -normalize(vec3(uLightDir.x, 0.0, uLightDir.z))), 0.0), 2.0);
   vec3 body = mix(uDeep, uScatter, 0.16 + 0.42 * crest * (0.6 + 0.4 * through) + 0.35 * clamp(dot(slope, normalize(v.xz)) , 0.0, 0.7));
 
+  // Never one blue: greener where the water is thinner, and in wide slow patches that the wind has left.
+  float patch_ = noise(p * vec2(0.05, 0.11) + uTime * 0.01 + 3.0) * 0.6 + noise(p * vec2(0.17, 0.33) + 17.0) * 0.4;
+  body = mix(body, body * vec3(0.5, 1.28, 1.02) + vec3(0.0, 0.015, 0.01), smoothstep(0.4, 0.68, patch_) * (1.0 - 0.75 * uNight));
+  body += vec3(0.01, 0.13, 0.11) * crest * crest * (0.35 + 0.65 * through) * (1.0 - 0.8 * uNight);
+
   float shade = 0.0;
   float foam = 0.0;
+  // Where there's land the bottom comes up, and the swell breaks: it runs up, falls back and leaves its foam behind.
+  float lace = abs(noise(p * 2.6 + slope * 0.9 + uTime * 0.06) - noise(p * 3.1 - uTime * 0.05 + 40.0));
+  for (int i = 0; i < ${MAX_SHOALS}; i++) {
+    vec4 s = uShoals[i];
+    // None of it reaches further out than this.
+    if (s.z <= 0.0 || length(p - s.xy) > s.z * 1.2 + s.w * 5.0) continue;
+    float off = length(p - s.xy) - s.z * (0.9 + 0.3 * noise(p * 1.1 / max(s.z * 0.4, 0.5) + 7.0));
+    body = mix(body, vec3(0.05, 0.42, 0.40) * (1.0 - 0.85 * uNight), 0.75 * exp(-max(off, 0.0) / s.w) * (0.7 + 0.5 * noise(p * 0.8)));
+    float surge = 0.5 + 0.5 * sin(uTime * 0.9 - off * 2.2 + s.x);
+    float reach = 0.12 + 0.1 * s.w * surge;
+    foam += (1.0 - smoothstep(0.0, reach, off)) * 1.1;
+    foam += (1.0 - smoothstep(0.02, 0.1, lace)) * exp(-max(off - reach, 0.0) * 1.6 / s.w) * (0.25 + 0.5 * surge);
+  }
   for (int i = 0; i < ${MAX_BOATS}; i++) {
     if (i >= uBoatCount) break;
     vec4 b = uBoats[i];
@@ -141,7 +203,10 @@ void main() {
   // Glitter. Rougher with distance, because the small waves there are averaged away.
   vec3 h = normalize(v + uLightDir);
   float tight = mix(420.0, 70.0, smoothstep(4.0, 60.0, dist));
-  c += uLightColor * pow(max(dot(n, h), 0.0), tight) * mix(1.5, 0.55, smoothstep(4.0, 60.0, dist)) * (1.0 - boat.a * 0.8);
+  float glint = min(pow(max(dot(n, h), 0.0), tight), 1.0) * (0.25 + 0.75 * smoothstep(0.3, 0.8, noise(p * 9.0 + uTime * 0.6) * 0.55 + noise(vec2(p.x + p.y, p.y - p.x) * 17.0 - uTime * 0.5) * 0.45));
+  // Right at your feet it's a sheen and not a sparkle.
+  glint *= 0.35 + 0.65 * smoothstep(3.0, 11.0, dist);
+  c += uLightColor * glint * mix(0.85, 0.5, smoothstep(4.0, 60.0, dist)) * (1.0 - boat.a * 0.8);
 
   // Foam: a thin line round each hull and what's left in the wake.
   for (int i = 0; i < ${RIPPLES}; i++) {
@@ -165,7 +230,7 @@ void main() {
   }
 
   // By day the horizon stays a line of blue. At night it melts into the sky.
-  c = mix(c, uHaze, smoothstep(30.0, 150.0, dist) * mix(0.62, 0.96, uNight));
+  c = mix(c, uHaze, smoothstep(30.0, 150.0, dist) * mix(0.42, 0.96, uNight));
   gl_FragColor = vec4(planned(c, swell, dist), 1.0);
   #include <colorspace_fragment>
 }`;
@@ -182,86 +247,25 @@ void main() {
 
 export const skyFragment = /* glsl */ `
 ${LIGHT}
-uniform vec3 uSkyTop;
-uniform vec3 uZenith;
 varying vec3 vDir;
 
-/** Where a heap of cloud can be: flat underneath, billowing on top. */
-float heapBody(vec2 p, float n) {
-  float towns = noise(vec2(p.x * 0.55 + n * 9.0, 2.0 + n)) * 0.75 + 0.12;
-  // The undersides are level, but not ruled.
-  float base = 0.24 + n * 0.8 + (noise(vec2(p.x * 2.6 + n * 7.0, 4.0)) - 0.5) * 0.3 + (noise(vec2(p.x * 8.0, 6.0)) - 0.5) * 0.08;
-  float top = base + 0.3 + towns * 2.5;
-  float shape = smoothstep(base - 0.1, base + 0.16, p.y) * (1.0 - smoothstep(base + 0.1, top, p.y));
-  return shape * 0.74 - 1.06 + (towns - 0.5) * 0.62;
-}
-/** How deep into it a point is. Each layer adds smaller billows to the last. */
-float heap(vec2 p, float n, int layers) {
-  float lump = 0.0;
-  float size = 0.5;
-  vec2 q = p * vec2(1.0, 1.15);
-  for (int i = 0; i < 7; i++) {
-    if (i >= layers) break;
-    lump += size * (1.0 - abs(noise(q + n * 17.0) * 2.0 - 1.0));
-    q = mat2(1.7, 1.1, -1.1, 1.7) * q + 3.7;
-    size *= 0.52;
-  }
-  return lump * 0.75 + heapBody(p, n);
-}
-
+${morning}
 void main() {
   vec3 d = normalize(vDir);
   float under = wetness(uEye, d, uTime);
   if (under > 0.0) {
     vec3 deep = calmed(openWater(d), d);
-    // The bright lip where the water climbs the glass.
-    deep = mix(deep, vec3(0.86, 0.94, 1.0), (1.0 - smoothstep(0.0, 0.022, under)) * 0.8);
     gl_FragColor = vec4(planned(deep, globe(d), 70.0), 1.0);
     #include <colorspace_fragment>
     return;
   }
   float up = max(d.y, 0.0);
-  vec3 c = mix(uHaze, uSkyTop, smoothstep(0.0, 0.45, up));
-  float near = max(dot(d, uLightDir), 0.0);
-
-  // Clouds lie on a flat layer, so they bunch up toward the horizon.
-  vec2 q = d.xz / (up + 0.16);
-  float cloud = uNight < 0.5 ? 0.0 : fbm(q * 1.1 + vec2(uTime * 0.012, 0.0));
-  cloud = smoothstep(0.46, 0.8, cloud) * smoothstep(0.015, 0.12, up);
-
-  if (uNight < 0.5) {
-    // Deeper blue overhead, and paler round the sun.
-    c = mix(c, uZenith, smoothstep(0.12, 0.75, up) * 0.55);
-    // High ice cloud, combed out by the wind.
-    vec2 comb = mat2(0.94, 0.34, -0.34, 0.94) * q;
-    vec2 strand = vec2(comb.x * 0.55, comb.y * 3.4) + vec2(uTime * 0.008, noise(q * 0.9) * 1.3);
-    float wisp = noise(strand) * 0.52 + noise(strand * vec2(1.9, 2.3) + 5.0) * 0.28 + noise(strand * vec2(3.2, 5.9) + 9.0) * 0.17;
-    c = mix(c, vec3(1.0), smoothstep(0.42, 0.85, wisp) * smoothstep(0.08, 0.3, up) * 0.62);
-    // The sun, and its glow through the haze.
-    c = mix(c, uLightColor, pow(near, 60.0) * 0.55 + pow(near, 8.0) * 0.28);
-    // Fair-weather clouds piled up behind the horizon, nearer ones drifting faster.
-    vec3 shaded = mix(uSkyTop, vec3(0.50, 0.60, 0.78), 0.62);
-    float round_ = atan(d.x, -d.z);
-    vec2 sunwards = normalize(vec2(atan(uLightDir.x, -uLightDir.z) - round_, (uLightDir.y - d.y) * 1.4) + 0.001) * vec2(0.17, 0.24);
-    for (int i = 0; i < 2; i++) {
-      float n = float(i);
-      vec2 at = vec2(round_ * (4.6 - n * 1.3) + uTime * (0.004 + n * 0.005) + n * 5.3, up * (13.0 - n * 3.9));
-      // Most of the sky has none, so look there before working out the billows.
-      if (heapBody(at, n) < -0.7) continue;
-      float body = heap(at, n, 7);
-      if (body <= 0.0) continue;
-      // Compare with points nearer the sun: less cloud there means this side is lit.
-      float sunny = clamp(0.6 + (body - heap(at + sunwards, n, 5)) * 2.3, 0.0, 1.0);
-      // Crisp on the sunny side and soft underneath, where a hard rim looks cut out.
-      float edge = smoothstep(0.0, mix(0.42, 0.1, sunny), body);
-      vec3 puff = mix(shaded, vec3(1.0, 0.985, 0.95), sunny);
-      // Light comes through where it's thin, most of all in front of the sun.
-      puff += uLightColor * sunny * (1.0 - smoothstep(0.0, 0.2, body)) * (0.1 + 0.5 * pow(near, 12.0));
-      puff = mix(puff, uHaze, (0.62 - n * 0.16) * exp(-up * 9.0));
-      c = mix(c, puff, edge * (0.97 - n * 0.05));
-    }
-    c += uLightColor * smoothstep(0.9988, 0.9995, dot(d, uLightDir)) * 0.6;
-  } else {
+  vec3 c;
+  if (uNight < 0.5) c = morning(d, 1.0);
+  else {
+    c = mix(uHaze, uSkyTop, smoothstep(0.0, 0.45, up));
+    // Clouds lie on a flat layer, so they bunch up toward the horizon.
+    float cloud = smoothstep(0.46, 0.8, fbm(d.xz / (up + 0.16) * 1.1 + vec2(uTime * 0.012, 0.0))) * smoothstep(0.015, 0.12, up);
     vec2 grid = d.xy / max(-d.z, 0.2) * 95.0;
     vec2 cell = floor(grid);
     float seed = hash(cell);
@@ -345,7 +349,19 @@ void main() {
   vec3 e = smoothstep(vec3(0.0), fwidth(vBary) * 1.4, vBary);
   float crease = 1.0 - min(min(e.x, e.y), e.z);
   vec3 sheet = fibres(uPaper, vec2(vWorld.x + vWorld.z * 0.6, vWorld.y * 1.1 - vWorld.z * 0.4));
-  vec3 c = lit(sheet * (1.0 + 0.16 * crease), n, 1.0, 0.45, vWorld);
+  // Water climbs into paper from below, and leaves a soft, uneven edge. Wet paper is darker, and more light comes through it.
+  float above = vWorld.y * uFlip - seaHeight(vWorld.xz, uTime);
+  float soaked = 1.0 - smoothstep(-0.12, 0.16, above - 0.2 - 0.24 * noise(vec2(vWorld.x + vWorld.z, 1.0) * 1.9) - 0.06 * noise(vWorld.xy * 13.0));
+  float rim = soaked * smoothstep(0.55, 0.0, soaked) * 4.0;
+  sheet *= mix(vec3(1.0), vec3(0.66, 0.75, 0.80), soaked * 0.8) * (1.0 - 0.12 * rim);
+  vec3 c = lit(sheet * (1.0 + 0.1 * crease), n, 0.82 + 0.18 * smoothstep(0.0, 1.2, above), 0.95, vWorld);
+  // The sun is behind it, and paper lets it through. Its underside gives back the colour of the sea.
+  float behind = -dot(n, uLightDir);
+  c += sheet * uLightColor * (0.02 + 0.24 * smoothstep(0.0, 0.9, behind)) * (1.0 - 0.55 * soaked) * (1.0 - 0.75 * uNight);
+  c *= mix(vec3(1.0), vec3(0.70, 0.88, 0.96), smoothstep(0.15, -0.6, n.y * uFlip) * (1.0 - uNight));
+  c += wet(n, normalize(vWorld - uEye), soaked * 0.5, vWorld);
+  // From below it stands against the light, which glows through the thin sheet between its folds.
+  if (uEye.y < 0.0) c *= mix(vec3(0.30, 0.42, 0.50), vec3(0.62, 0.74, 0.74), noise(vWorld.xz * 1.6 + 5.0)) * (1.0 + 0.5 * crease);
   gl_FragColor = sea(c, vWorld, edges(vBary) * 1.6);
   #include <colorspace_fragment>
 }`;

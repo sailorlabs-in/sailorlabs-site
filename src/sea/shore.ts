@@ -88,8 +88,9 @@ vec2 weathered(vec3 p, float fine) {
   float lumps = dust(p * 11.0 + broad * 2.0);
   float pits = dust(p * 31.0);
   float grit = dust(p * 88.0) * fine;
-  float split = abs(grain3(p * vec3(2.6, 4.4, 2.6) + broad * 0.9 + 5.0) - 0.5);
-  float crack = 1.0 - smoothstep(0.0, 0.028, split);
+  // It splits along planes, two sets of them, and not everywhere.
+  float split = min(abs(fract(dot(p, vec3(0.9, 0.5, 0.4)) * 1.15 + broad * 0.22) - 0.5), abs(fract(dot(p, vec3(-0.5, 0.35, 0.95)) * 0.9 + lumps * 0.12 + 0.3) - 0.5) + 0.004);
+  float crack = (1.0 - smoothstep(0.0, 0.014, split)) * smoothstep(0.42, 0.6, grain3(p * 2.2 + 30.0));
   float bed = abs(fract(p.y * 7.0 + broad * 1.3) - 0.5) * 2.0;
   float high = broad * 0.05 + lumps * 0.034 + pits * pits * 0.017 + grit * 0.0052 - crack * 0.03 + smoothstep(0.0, 0.25, bed) * 0.012;
   return vec2(high, crack);
@@ -109,25 +110,35 @@ vec3 rockface(vec3 p, inout vec3 n, float dist, float above) {
   vec3 c = vTint * mix(vec3(0.72, 0.74, 0.80), vec3(1.10, 1.02, 0.92), tone);
   c = mix(c, vec3(0.50, 0.33, 0.20), smoothstep(0.58, 0.82, dust(p * vec3(3.2, 9.0, 3.2) + 40.0)) * 0.45);
   c *= 0.62 + here.x * 6.2;
-  c *= 1.0 + (smoothstep(0.62, 0.8, speck) * 0.42 - smoothstep(0.36, 0.2, speck) * 0.38) * fine;
-  c *= 1.0 - here.y * 0.62;
+  c *= 1.0 + (smoothstep(0.62, 0.8, speck) * 0.16 - smoothstep(0.36, 0.2, speck) * 0.14) * fine;
+  c *= 1.0 - here.y * 0.45;
+  // Broad planes of cool and warm, laid on with a wide brush.
+  c = gouache(c * mix(vec3(0.82, 0.92, 1.12), vec3(1.16, 1.02, 0.84), smoothstep(0.35, 0.65, dust(p * 1.3 + 3.0))), p, 2.2);
   // Lichen grows in crusts with a crisp, crumbled edge.
   float crust = dust(p * 5.2 + 61.0) * 0.72 + dust(p * 34.0) * 0.28;
   float dry = smoothstep(0.45, 0.7, above);
-  c = mix(c, vec3(0.83, 0.56, 0.12) * (0.66 + 0.6 * speck), smoothstep(0.655, 0.685, crust) * dry * 0.9);
+  c = mix(c, vec3(0.62, 0.40, 0.12) * (0.7 + 0.5 * speck), smoothstep(0.66, 0.71, crust) * dry * 0.7);
   float pale = dust(p * 6.4 + 90.0) * 0.7 + dust(p * 41.0) * 0.3;
   c = mix(c, vec3(0.70, 0.76, 0.66) * (0.7 + 0.5 * speck), smoothstep(0.65, 0.675, pale) * dry * 0.8);
   // Moss lies in the hollows on top, in tufts.
   float tuft = dust(p * vec3(95.0, 40.0, 95.0));
   float moss = smoothstep(0.52, 0.62, dust(p * 3.4 + 12.0) * 0.72 + dust(p * 24.0) * 0.28) * smoothstep(0.62, 0.86, abs(flatter.y));
-  c = mix(c, mix(vec3(0.07, 0.17, 0.03), vec3(0.34, 0.50, 0.11), tuft), moss * dry * 0.92);
+  c = mix(c, mix(vec3(0.05, 0.11, 0.03), vec3(0.20, 0.30, 0.08), tuft), moss * dry * 0.85);
   // Barnacles and weed where the tide comes and goes.
-  vec3 cell = floor(p * 26.0);
-  vec3 middle = 0.5 + 0.28 * (vec3(hash(cell.xy + cell.z), hash(cell.yz + cell.x * 3.0), hash(cell.zx + cell.y * 7.0)) - 0.5);
-  float ring = length(fract(p * 26.0) - middle);
+  // They crowd together in colonies, big ones and small.
+  vec3 q = p * 21.0 + 0.8 * (dust(p * 9.0) - 0.5);
+  vec3 cell = floor(q);
+  float grown = 0.5 + 0.75 * hash(cell.yx + cell.z * 9.0);
+  vec3 middle = 0.5 + (0.9 - 0.62 * grown) * (vec3(hash(cell.xy + cell.z), hash(cell.yz + cell.x * 3.0), hash(cell.zx + cell.y * 7.0)) - 0.5);
+  vec3 out_ = (fract(q) - middle) / grown;
+  float ring = length(out_);
+  float colony = smoothstep(0.5, 0.62, dust(p * 2.7 + 50.0) * 0.75 + dust(p * 12.0) * 0.25);
   float tide = smoothstep(0.62, 0.3, above + (tone - 0.5) * 0.3);
-  float shell = step(0.52, hash(cell.xz + cell.y * 5.0)) * smoothstep(0.44, 0.36, ring) * tide * fine;
-  c = mix(c, mix(vec3(0.16, 0.17, 0.18), vec3(0.88, 0.88, 0.82), smoothstep(0.09, 0.17, ring)), shell * 0.85);
+  float shell = step(0.24, hash(cell.xz + cell.y * 5.0)) * smoothstep(0.43, 0.36, ring) * tide * fine * colony;
+  // A ribbed cone with a dark slit at the top, darker at its foot.
+  float ribs = 0.82 + 0.18 * sin(atan(out_.x + out_.z, out_.y) * 7.0);
+  vec3 chalk = mix(vec3(0.74, 0.73, 0.66), vec3(0.58, 0.55, 0.52), hash(cell.xz + 4.0)) * ribs * (1.0 - 0.55 * smoothstep(0.24, 0.43, ring));
+  c = mix(c, mix(vec3(0.11, 0.12, 0.13), chalk, smoothstep(0.07, 0.14, ring)), shell * 0.9);
   c = mix(c, vec3(0.07, 0.12, 0.05) * (0.7 + tuft), smoothstep(0.3, 0.05, above + (tone - 0.5) * 0.25) * (1.0 - shell) * 0.72);
   return c;
 }
@@ -283,12 +294,17 @@ export function island(wide: number, high: number, seed: number, sides = 112, ri
   return { lift, ground };
 }
 
-/** A coconut palm: a ringed trunk, and fronds with every leaflet cut out. */
+/** Which way the trade wind has leant every tree on the coast: out to the left. */
+const LEE = PI - 0.25;
+/** A coconut palm: a ringed trunk, and fronds with every leaflet cut out. `turn` is which way it grew before the wind had its say. */
 function palm([x, y, z]: Point, high: number, lean: number, turn: number): Stuff[] {
+  const [dx, dz] = [cos(turn) * lean * 0.45 + cos(LEE) * high * 0.24, sin(turn) * lean * 0.45 + sin(LEE) * high * 0.24];
   const steps = 26;
   const path = Array.from({ length: steps + 1 }, (_, i): Point => {
     const k = i / steps;
-    return [x + cos(turn) * lean * k * k, y - 0.15 + high * k, z + sin(turn) * lean * k * k];
+    // It bows over, then reaches for the light again.
+    const bow = k * k * (1.35 - 0.35 * k * k);
+    return [x + dx * bow, y - 0.15 + high * k, z + dz * bow];
   });
   const top = path[steps];
   const fronds = 15;
@@ -297,11 +313,13 @@ function palm([x, y, z]: Point, high: number, lean: number, turn: number): Stuff
     const a = f * 2.4 + turn;
     // The young ones stand up, the old ones hang.
     const age = f / (fronds - 1);
-    const long = high * (0.4 + 0.1 * sin(f * 1.7) ** 2);
-    const [rise, droop] = [1.05 - 0.85 * age, 0.95 + 0.3 * age];
+    // Fronds on the windward side are beaten short and bent up and over. Those to leeward stream out.
+    const lee = cos(a - LEE);
+    const long = high * (0.38 + 0.1 * sin(f * 1.7 + turn) ** 2) * (1 + 0.2 * lee);
+    const [rise, droop] = [1.05 - 0.85 * age - 0.16 * lee, 0.95 + 0.3 * age - 0.18 * lee];
     const rib = (k: number): Point => {
-      const out = long * k * (1 - 0.18 * k * age);
-      return [top[0] + cos(a) * out, top[1] + long * (rise * k - droop * k * k), top[2] + sin(a) * out];
+      const [out, blown] = [long * k * (1 - 0.18 * k * age), long * 0.26 * k * k];
+      return [top[0] + cos(a) * out + cos(LEE) * blown, top[1] + long * (rise * k - droop * k * k), top[2] + sin(a) * out + sin(LEE) * blown];
     };
     const spine = Array.from({ length: 9 }, (_, i) => rib(i / 8));
     ribs.push(...tube(spine, spine.map((_, i): [number, number] => [high * 0.007 * (1.1 - i / 8), high * 0.007 * (1.1 - i / 8)]), 5));
@@ -420,6 +438,8 @@ function islet(): Stuff[] {
   ];
 }
 
+/** The rocks near by, seen from above: where the water meets each, and how wide it is there. */
+const ROCKS = [[0, 0, 1.12], [1.42, 0.1, 0.36], [-1.5, 0.15, 0.58], [-2.35, 0.5, 0.42], [-0.85, 1.05, 0.34]] as const;
 /** Rocks near by, tall enough for most swells, the biggest with a ledge to lie on. */
 function skerry(): Stuff[] {
   return [
@@ -601,6 +621,14 @@ export function createShore(scene: Scene, shared: Record<string, IUniform>) {
       seal.mesh.position.copy(rocks.position).add(seat);
       Object.assign(shoals[0], { x: rocks.position.x, z: rocks.position.z });
     },
+    /** Everything the swell breaks on. */
+    ground: (night: boolean) =>
+      [
+        [land.position.x, land.position.z, 9.2, 3.4],
+        [islets.position.x, islets.position.z, 3.6, 2.2],
+        [islets.position.x + 3.4, islets.position.z + 0.2, 0.95, 0.9],
+        ...(night ? [] : ROCKS.map(([x, z, r]) => [rocks.position.x + x, rocks.position.z + z, r, 1.25])),
+      ] as [number, number, number, number][],
     show(near: boolean, night: boolean) {
       land.visible = islets.visible = horizon.visible = near;
       rocks.visible = far.visible = seal.mesh.visible = near && !night;

@@ -27,6 +27,15 @@ export function posesFor(portrait: boolean, aspect: number): Pose[] {
   return STOPS.map((name) => poses[name]);
 }
 
+/** How far up you look on the way under, in radians: just below the surface, back at the bright window of sky. */
+export function glanceAt(route: number): number {
+  const ease = (from: number, to: number) => {
+    const k = Math.min(1, Math.max(0, (route - from) / (to - from)));
+    return k * k * (3 - 2 * k);
+  };
+  return 0.86 * ease(0.36, 0.64) * (1 - ease(0.62, 1));
+}
+
 /** A place on screen, from -1 to 1 across and up, and how big something looks there from five metres. */
 export interface Seat {
   x: number;

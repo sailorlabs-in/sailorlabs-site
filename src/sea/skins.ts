@@ -61,10 +61,10 @@ float relief(vec3 p) {
   if (uHide.x < 3.5) return mix(rough, 0.5 + 0.5 * sin(p.z * 46.0), smoothstep(-0.02, -0.16, p.y) * smoothstep(-0.6, 0.2, p.x) * 0.8);
   // Coral and rock: pitted all over.
   if (uHide.x < 5.5) return rough * 0.6 + 0.4 * smoothstep(0.25, 0.7, noise(q * 5.0));
-  // Short fur lying towards the tail, with dark spots that break up at the edge.
+  // Short fur lying towards the tail, a little darker here and there.
   float hair = noise(vec2(p.x * 2.4, (p.y - p.z * 0.5) * 9.0) * fine) * 0.6 + noise(vec2(p.x * 5.0, (p.y + p.z * 0.4) * 19.0) * fine) * 0.4;
   float spots = smoothstep(0.6, 0.65, noise(q * 1.9 + 4.0) * 0.6 + noise(q * 4.4 + 9.0) * 0.3 + hair * 0.12);
-  return 0.62 + (hair - 0.5) * 0.7 - spots * 0.72;
+  return 0.62 + (hair - 0.5) * 0.7 - spots * 0.16;
 }
 ${embossed}`;
 

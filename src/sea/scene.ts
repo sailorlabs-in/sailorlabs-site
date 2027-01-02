@@ -1,5 +1,6 @@
 import { Color, Mesh, PerspectiveCamera, Points, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import type { Charm } from './charms';
+import { createClouds } from './clouds';
 import { createCity, type Look } from './city';
 import { createFinish } from './finish';
 import { createHeld, type Print, type Spaces } from './held';
@@ -17,7 +18,8 @@ import { BED, DEN, seabed } from './sand';
 import { createShore } from './shore';
 import type { Ball, Wall } from './shy';
 import { createSpecks } from './specks';
-import { DEEPEST, NEARBY, posesFor, type Seat, seatAt, type StopName, STOPS } from './stops';
+import { createGlass } from './glass';
+import { DEEPEST, glanceAt, NEARBY, posesFor, type Seat, seatAt, type StopName, STOPS } from './stops';
 import { createSubmarine } from './submarine';
 import { createSurface } from './surface';
 import { secondsFor, type Trip, tripAt, type View3 } from './trip';
@@ -127,10 +129,12 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   const finish = quality === 'rich' ? createFinish(shared, renderer) : null;
   const redraw = () => void (now.still && running && draw(0));
 
-  const surface = createSurface(scene, camera, shared, now, options.prints.length, small);
+  const clouds = createClouds(renderer, shared, small || quality === 'plain');
+  const surface = createSurface(scene, camera, shared, now, options.prints.length, small, quality === 'plain', clouds.texture);
   const shore = createShore(scene, shared);
   for (const m of shore.mirrored) m.layers.enable(1);
   const specks = createSpecks(scene, shared, small);
+  const glass = createGlass(scene, now, surface.uniforms);
   const garden = createGarden(shared, quality === 'rich' ? [1, 0.45] : [0.45, 0.25], small ? 0.55 : quality === 'rich' ? 1 : 0.75);
   const shade = createShade();
   const life = createLife(scene, shared, small, garden, shade);
@@ -163,6 +167,8 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   const [spot, shown] = [new Vector3(), new Vector3()];
   let water: Water | '' = '';
   let disposed = false;
+  /** Whether the clouds have been painted yet. */
+  let painted = false;
   let running = false;
   let planned = false;
   let picked = options.look;
@@ -176,7 +182,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     if (place === DIVE) {
       const pose = poseAt(route, poses);
       const freedom = Math.min(1, Math.max(0, route)) * 0.07;
-      return { ...pose, yaw: pose.yaw - now.look.x * freedom, pitch: pose.pitch + now.look.y * freedom * 0.6, right: 0, up: 0 };
+      return { ...pose, yaw: pose.yaw - now.look.x * freedom, pitch: pose.pitch + glanceAt(route) + now.look.y * freedom * 0.6, right: 0, up: 0 };
     }
     if (models.has(place)) return models.view(place, reading(), done());
     return { ...NOWHERE, yaw: NOWHERE.yaw - now.look.x * 0.07, pitch: NOWHERE.pitch + now.look.y * 0.04, right: 0, up: 0 };
@@ -220,6 +226,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     if (night !== now.night) {
       now.night = night;
       surface.light();
+      surface.ground(shore.ground(night));
     }
     const deep = Math.max(0, -view.y);
     const scale = night ? MOONLIT : WATER;
@@ -239,7 +246,9 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       const pace = now.dt * (7 + reach * 1.7);
       shared.uPlan.value = now.still || now.dt === 0 ? (planned ? PLAN_REACH : 0) : Math.min(PLAN_REACH, Math.max(0, reach + (planned ? pace : -pace * 1.4)));
     }
-    const here: Water = view.y < waveAt(view.x, view.z, now.time).y ? 'under' : night ? 'night' : 'day';
+    const high = view.y - waveAt(view.x, view.z, now.time).y;
+    glass.step(high, shared.uPlan.value > 0);
+    const here: Water = high < 0 ? 'under' : night ? 'night' : 'day';
     if (here !== water && !now.rehearsing) options.onWater((water = here));
   }
 
@@ -394,6 +403,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     models.settle(spots);
     city.clear([...life.settle(poses, now.portrait), ...models.ranges(new Map(options.models.map(({ id, stop }) => [id, poses[at(stop)]])))]);
     shore.settle(now.portrait, now.aspect, poses[NIGHT], letter);
+    surface.ground(shore.ground(now.night));
   }
 
   const sharpness = createSharpness(small, () => resize(), () => {
@@ -417,6 +427,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       camera.updateProjectionMatrix();
       settle();
       surface.light();
+      if (!now.night && painted) clouds.paint(shared.uLightDir.value);
     }
     redraw();
   }
@@ -453,6 +464,8 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   };
   const onFound = () => {
     options.onLost(false);
+    // The card forgot what was painted on it.
+    clouds.paint(shared.uLightDir.value, true);
     if (running) start();
   };
   document.addEventListener('visibilitychange', onVisibility);
@@ -490,11 +503,11 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     const parts: (Mesh | Points)[] = [];
     scene.traverse((part) => void ((part instanceof Mesh || part instanceof Points) && parts.push(part)));
     const pictures = held.fetch((got, of) => report('prints', got, of));
-    // Boats are drawn twice, once for their reflection, and that takes its own program.
+    // Boats and land are drawn twice, once for their reflection, and that takes a program of its own.
     renderer.setRenderTarget(surface.mirror);
-    renderer.compile(surface.hero.mesh, camera, scene);
+    for (const mesh of [surface.hero.mesh, shore.mirrored[0]]) renderer.compile(mesh, camera, scene);
     renderer.setRenderTarget(null);
-    if (finish) for (const mesh of finish.meshes()) renderer.compile(mesh, camera, scene);
+    for (const mesh of [clouds.mesh, ...(finish?.meshes() ?? [])]) renderer.compile(mesh, camera, scene);
     renderer.setRenderTarget(finish?.picture ?? null);
     // Many things share a material, and one of them is enough. A short rest now and then keeps the page moving.
     const asked = new Set<unknown>();
@@ -522,9 +535,14 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     await Promise.race([Promise.all([pictures, grown]), new Promise((ok) => setTimeout(ok, 5000))]);
     if (disposed) return;
     performance.mark('sea:grown');
+    painted = true;
+    clouds.paint(shared.uLightDir.value);
     const [home, page] = [place, front];
     const slot = { x: now.width * 0.7, y: now.height / 2, width: now.width * 0.4, approach: 1 };
     now.rehearsing = true;
+    // Every program and picture gets used, but there's no need to fill the screen. Built-in graphics would take a second over that.
+    renderer.setScissor(0, 0, Math.ceil(now.width / 6), Math.ceil(now.height / 6));
+    renderer.setScissorTest(!finish);
     const rounds = NIGHT + 2;
     for (let round = 0; round < rounds; round++) {
       const stop = NIGHT - round;
@@ -549,6 +567,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     }
     performance.mark('sea:rehearsed');
     now.rehearsing = false;
+    renderer.setScissorTest(false);
     // Whoever came in meanwhile is who it starts with.
     front = latest ?? page;
     place = front?.place ?? home;
@@ -716,7 +735,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       document.removeEventListener('visibilitychange', onVisibility);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onFound);
-      for (const part of [surface, specks, life, city, submarine, octopus, held, models, shore, garden, shade]) part.dispose();
+      for (const part of [surface, glass, specks, life, city, submarine, octopus, held, models, shore, garden, shade, clouds]) part.dispose();
       finish?.dispose();
       renderer.dispose();
     },

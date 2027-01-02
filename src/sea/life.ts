@@ -157,8 +157,8 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean, garde
 
   const eye: Kind['gaze'] = [0.72, 0.08, 0.045];
   const sky = [
-    animals({ name: 'Gulls', shape: shapes.gull(), move: FLAP, count: many(7), spread: [3, 1.4, 3], at: [8, 6.4, -15], circle: [7, 0.16], swim: [0.62, 7, 0.75], skin: ['#ffffff'], ink: '#33466f', mark: [0, 0, 0, 0.9], gaze: [0.47, 0.03, 0.018], hide: [HIDE.smooth, 9, 0.25, 0] }),
-    animals({ name: 'Gulls', shape: shapes.gull(), move: FLAP, count: many(12), spread: [9, 2.5, 5], at: [-6, 12, -42], circle: [15, -0.09], swim: [0.85, 6, 0.7], skin: ['#f4f8ff'], ink: '#33466f', mark: [0, 0, 0, 0.9], hide: [HIDE.smooth, 9, 0.2, 0] }),
+    animals({ name: 'Gulls', shape: shapes.gull(), move: FLAP, count: many(7), spread: [1.8, 1.5, 2], at: [11.4, 6.6, -15], circle: [3.4, 0.2, 5], swim: [0.62, 7, 0.75], skin: ['#ffffff'], ink: '#33466f', mark: [0, 0, 0, 0.9], gaze: [0.47, 0.03, 0.018], hide: [HIDE.smooth, 9, 0.25, 0] }),
+    animals({ name: 'Gulls', shape: shapes.gull(), move: FLAP, count: many(12), spread: [5, 2.2, 5], at: [21, 12, -42], circle: [6, -0.12, 9], swim: [0.85, 6, 0.7], skin: ['#f4f8ff'], ink: '#33466f', mark: [0, 0, 0, 0.9], hide: [HIDE.smooth, 9, 0.2, 0] }),
     animals({ name: 'Dolphins', shape: shapes.dolphin(), move: LEAP, count: 3, spread: [0.6, 0.1, 2.4], at: [6.5, 0, -15], circle: [6.4, 8, 0.6], swim: [0.95, 5, 0.12], skin: ['#5f86b8', '#6c93c4', '#557cae'], mark: [0, 0, 0.85, 0], gaze: [1.0, 0.02, 0.03], hide: [HIDE.smooth, 4, 0.3, 0.9] }),
   ];
 
@@ -350,6 +350,9 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean, garde
     swimming: () => shoals.filter((s) => s.mesh.visible && !s.leaps).map((s) => s.school),
     /** Takes everybody to the stop they belong to, and clears the kelp out of their way. Returns the water they swim in, for the city to keep out of. */
     settle(poses: readonly Pose[], portrait: boolean): Range[] {
+      // By day they keep to the sky beside the words, or on a phone to what's left of it under them.
+      (sky[0].material.uniforms.uCentre.value as Vector3).set(portrait ? 1.5 : 11.4, portrait ? 3.6 : 6.6, portrait ? -24 : -15);
+      (sky[1].material.uniforms.uCentre.value as Vector3).set(portrait ? 0 : 21, portrait ? 4 : 12, portrait ? -60 : -42);
       const ranges = settled.map(({ mesh, centre, home, school }): Range => {
         const { x, y, z } = placeOf(home, poses, portrait);
         centre.set(x, y, z);
