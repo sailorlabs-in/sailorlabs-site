@@ -1,29 +1,29 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, Mesh, type PerspectiveCamera, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, type Texture, Vector2, Vector3, Vector4 } from 'three';
 import { assemble } from './charms';
-import * as shapes from './creatures';
 import { type Garden, plantPatch, type Root, type Shade } from './garden';
 import { crowd, type Range } from './life';
-import { animalFragment, animalVertex, FISH, FLAP } from './life-shaders';
+import { animalFragment, animalVertex, FLAP } from './life-shaders';
 import type { Moment, Shared } from './moment';
 import { PARTS, type PartKind, SCREEN } from './parts';
 import type { Spot } from './places';
 import { seabed } from './sand';
 import { LIGHT } from './kit';
-import { HIDE } from './skins';
+import { SPECIES, type SpeciesName, tintsOf, dressed } from './species';
 import type { StopName } from './stops';
 import { type Beat, CLOSED, type Hop, hopAt, lookAt } from './tour';
 import type { View3 } from './trip';
 
-/** Who swims past while you read. */
+/** Who swims past while you read, how many, and how fast. */
 const COMPANY = {
-  angelfish: { shape: shapes.angelFish, move: FISH, count: 12, speed: 0.16, swim: [0.42, 5, 0.15], skin: ['#ffe27a', '#ffffff', '#ffd23f'], ink: '#0b1f4b', mark: [7.5, 0.9, 0, 0], gaze: [0.6, 0.1, 0.05], hide: [HIDE.scales, 11, 0.75, 0.8] },
-  clownfish: { shape: shapes.reefFish, move: FISH, count: 18, speed: 0.18, swim: [0.32, 9, 0.2], skin: ['#ff7a2f', '#ff8f3d'], ink: '#ffffff', mark: [6.2, 0.95, 0, 0], gaze: [0.72, 0.1, 0.05], hide: [HIDE.scales, 11, 0.75, 0.8] },
-  damselfish: { shape: shapes.reefFish, move: FISH, count: 16, speed: 0.17, swim: [0.32, 8, 0.2], skin: ['#ffd23f', '#ffe27a'], ink: '#1c4fb8', mark: [4.4, 0.85, 0, 0], gaze: [0.72, 0.1, 0.05], hide: [HIDE.scales, 11, 0.75, 0.8] },
-  mackerel: { shape: shapes.mackerel, move: FISH, count: 44, speed: 0.22, swim: [0.3, 11, 0.16], skin: ['#9fc4ea', '#c4dcf5', '#86b2e0'], ink: '#24508f', mark: [16, 0.55, 0.9, 0], gaze: [1.02, 0.03, 0.035], hide: [HIDE.scales, 15, 0.7, 1] },
-  lanternfish: { shape: shapes.mackerel, move: FISH, count: 24, speed: 0.2, swim: [0.34, 9, 0.17], skin: ['#35e6ff', '#ff3fa4', '#ffe14a'], ink: '#101a4a', mark: [10, 0.5, 0, 0], gaze: [1.02, 0.03, 0.035], hide: [HIDE.scales, 14, 0.7, 1] },
-  mantas: { shape: shapes.manta, move: FLAP, count: 2, speed: 0.11, swim: [1.35, 1.4, 0.55], skin: ['#24427f', '#2c4f94'], ink: '#0b1f4b', mark: [0, 0, 0.9, 0], gaze: [0.62, 0, 0.03], hide: [HIDE.smooth, 5, 0.55, 0.6] },
-  turtle: { shape: shapes.turtle, move: FLAP, count: 1, speed: 0.1, swim: [1.05, 1.7, 0.6], skin: ['#4d9a72'], ink: '#23573f', mark: [0, 0, 0.5, 0], gaze: [1.15, 0.08, 0.028], hide: [HIDE.plates, 3.6, 0.9, 0.5] },
-} as const;
+  bannerfish: [14, 0.16],
+  fusilier: [36, 0.18],
+  anthias: [26, 0.17],
+  trevally: [20, 0.16],
+  mackerel: [44, 0.22],
+  lanternfish: [34, 0.2],
+  manta: [2, 0.11],
+  turtle: [1, 0.1],
+} as const satisfies Partial<Record<SpeciesName, readonly [count: number, speed: number]>>;
 export type Company = keyof typeof COMPANY;
 
 
@@ -198,10 +198,11 @@ export function createModels(scene: Scene, camera: PerspectiveCamera, shared: Sh
 
   /** Those who swim past behind the model. */
   function friends(company: Company, { x, y, z, yaw }: Spot) {
-    const kind = COMPANY[company];
-    const count = Math.max(1, Math.round(kind.count * (small && kind.count > 2 ? 0.6 : 1)));
+    const kind = SPECIES[company];
+    const [most, pace] = COMPANY[company];
+    const count = Math.max(1, Math.round(most * (small && most > 2 ? 0.6 : 1)));
     const scatter = () => Math.random() + Math.random() - 1;
-    const school = crowd(kind.shape(), count, 'seed', (i) => (kind.move === FLAP ? [i * Math.PI, i * 1.2, i * 1.4, 0] : [scatter() * 0.8, scatter() * 1.6, scatter() * 1.4, scatter() * 1.4]), [...kind.skin]);
+    const school = crowd(kind.shape(), count, 'seed', (i) => (kind.move === FLAP ? [i * Math.PI, i * 1.2, i * 1.4, 0] : [scatter() * 0.8, scatter() * 1.6, scatter() * 1.4, scatter() * 1.4]), tintsOf(kind));
     // Nobody chases them here, so they're never off course.
     for (const name of ['strayed', 'rush']) school.setAttribute(name, new InstancedBufferAttribute(new Float32Array(count * 3), 3));
     const back = 9;
@@ -215,13 +216,8 @@ export function createModels(scene: Scene, camera: PerspectiveCamera, shared: Sh
         uniforms: {
           ...shared,
           uCentre: { value: new Vector3(x + Math.cos(yaw) - Math.sin(yaw) * back, y + 1, z - Math.sin(yaw) - Math.cos(yaw) * back) },
-          uCircle: { value: new Vector3(9, kind.speed, 3.4) },
-          uSwim: { value: new Vector3(...kind.swim) },
-          uInk: { value: new Color(kind.ink) },
-          uMark: { value: new Vector4(...kind.mark) },
-          uGaze: { value: new Vector3(...kind.gaze) },
-          uThin: { value: 0 },
-          uHide: { value: new Vector4(...kind.hide) },
+          uCircle: { value: new Vector3(9, pace, 3.4) },
+          ...dressed(kind),
         },
       }),
     );

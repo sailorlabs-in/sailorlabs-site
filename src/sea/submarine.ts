@@ -363,7 +363,8 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
       flash += dt;
       // Two short, one long.
       const lit = still || flash > 1.9 || [0.25, 0.62, 1].some((t, i) => flash > t && flash < t + [0.18, 0.18, 0.6][i]) || flash < 0.12;
-      glow += ((lit ? 1 : 0.06) - glow) * (still ? 1 : 1 - exp(-26 * dt));
+      // Where the lamp is the only light there is, it dips instead of going out.
+      glow += ((lit ? 1 : 0.06 + 0.66 * smooth((depth - 12) / 20)) - glow) * (still ? 1 : 1 - exp(-26 * dt));
       beam.material.uniforms.uBeam.value = surface === null ? 0.5 * glow * (0.35 + 0.65 * smooth((depth - 6) / 16)) : 0;
       // What it falls on lights up too, more the darker it gets.
       mesh.updateMatrixWorld();

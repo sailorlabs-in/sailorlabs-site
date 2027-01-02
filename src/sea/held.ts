@@ -159,8 +159,11 @@ export function createHeld(scene: Scene, camera: PerspectiveCamera, renderer: We
   function hang(slots: Spaces['sheets'], first: number) {
     const { width: w, height: h, still, dt, time, look } = now;
     const unit = unitAt(SHEET_DISTANCE);
+    const px = shared.uTall.value / h;
+    shared.uPrintAt.value.set(0, 0, 0, 0);
     sheets.forEach((s, i) => {
       const { x, y, width, approach } = slots[i];
+      if (Math.abs(approach) < 0.5) shared.uPrintAt.value.set(x * px, (h - y) * px, (width / 2 + 6) * px, (width / 2 / s.aspect + 6) * px);
       const near = Math.abs(approach) < 1;
       s.mesh.visible = near && (!still || approach === 0 || Math.abs(approach) < 0.5);
       if (Math.abs(now.route - i - first) < 1.6 && !s.asked) void hangPrint(i);

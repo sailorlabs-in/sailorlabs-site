@@ -1,3 +1,4 @@
+import { coats } from './coats';
 import { LIGHT } from './kit';
 import { skins } from './skins';
 
@@ -15,6 +16,7 @@ uniform float uTime;
 uniform vec3 uCentre;
 uniform vec3 uCircle; // how far across, speed, how far back. For a leap: across, seconds between two, towards you
 uniform vec3 uSwim; // size, beat, sweep
+uniform float uFlash; // how far a school rolls, one after another, to flash its silver sides
 #if MOVE == ${LEAP}
   uniform float uHigh; // how far out of the water
 #else
@@ -61,7 +63,11 @@ void main() {
   #endif
   vec3 side = normalize(cross(ahead, vec3(0.0, 1.0, 0.0)));
   vec3 up = cross(side, ahead);
-  #if MOVE == ${FLAP}
+  #if MOVE == ${FISH}
+    float turn = sin(uTime * 0.7 - dot(seed.yzw, vec3(0.9, 0.4, 0.5)));
+    up = normalize(up + side * uFlash * turn * turn * turn * turn * turn);
+    side = normalize(cross(ahead, up));
+  #elif MOVE == ${FLAP}
     // Lean into the turn.
     up = normalize(up - side * 0.35 * sign(uCircle.y));
     side = normalize(cross(ahead, up));
@@ -76,8 +82,6 @@ void main() {
 }`;
 
 export const animalFragment = /* glsl */ `
-uniform vec3 uInk;
-uniform vec4 uMark; // stripes: how many, how strong; pale belly; dark wing tips
 uniform vec3 uGaze; // where the eye is, and its size
 uniform float uThin; // how much light comes through it
 varying vec3 vWorld;
@@ -87,6 +91,7 @@ varying vec3 vBody;
 varying vec3 vNormal;
 ${LIGHT}
 ${skins}
+${coats}
 void main() {
   vec3 look = vWorld - uEye;
   float dist = length(look);
@@ -97,11 +102,8 @@ void main() {
   vec3 soft = normalize(vNormal);
   n = normalize(dot(soft, n) < 0.0 ? -soft : soft);
 
-  vec3 skin = vTint;
-  float stripe = smoothstep(0.05, 0.4, sin(vBody.x * uMark.x + vBody.y * 1.6 + 0.6 + (noise(vBody.xy * 9.0) - 0.5) * 0.7));
-  skin = mix(skin, uInk, stripe * uMark.y);
-  skin = mix(skin, vec3(0.9, 0.9, 0.84), smoothstep(0.06, -0.24, vBody.y + (noise(vBody.xz * 7.0) - 0.5) * 0.12) * uMark.z);
-  skin = mix(skin, uInk, smoothstep(0.95, 1.2, abs(vBody.z)) * uMark.w);
+  vec3 own;
+  vec3 skin = coat(vBody, vTint, own);
 
   // Detail goes before it gets smaller than a pixel, so nothing shimmers in the distance.
   float detail = uHide.z * (1.0 - smoothstep(0.22, 0.75, length(fwidth(vBody)) * uHide.y * (uHide.x < 0.5 ? 1.0 : 1.6)));
@@ -121,11 +123,13 @@ void main() {
   float eye = distance(vBody.xy, uGaze.xy) / max(uGaze.z, 0.001);
   float hasEye = step(0.001, uGaze.z);
   vec3 day = daylight(max(0.0, -vWorld.y)) + lampAt(vWorld, n, 0.0);
-  c = mix(c, vec3(0.86, 0.84, 0.72) * day * 0.9, (1.0 - smoothstep(1.35, 1.6, eye)) * hasEye);
+  // A dark rim, a ring of gold that catches the light from above, and a wide black pupil.
+  c = mix(c, vec3(0.05, 0.05, 0.055) * day, (1.0 - smoothstep(1.55, 1.8, eye)) * hasEye * 0.7);
+  c = mix(c, mix(vec3(0.44, 0.30, 0.10), vec3(0.94, 0.86, 0.60), smoothstep(-1.0, 1.2, (vBody.y - uGaze.y) / max(uGaze.z, 0.001))) * day * 0.95, (1.0 - smoothstep(1.35, 1.5, eye)) * hasEye);
   c = mix(c, vec3(0.012, 0.016, 0.03) * day, (1.0 - smoothstep(0.85, 1.05, eye)) * hasEye);
   c += day * (1.0 - smoothstep(0.16, 0.34, distance(vBody.xy, uGaze.xy + uGaze.z * vec2(0.28, 0.36)) / max(uGaze.z, 0.001))) * hasEye;
 
-  gl_FragColor = sea(c, vWorld, edges(vBary) * exp(-dist * 0.05));
+  gl_FragColor = sea(c, own, vWorld, edges(vBary) * exp(-dist * 0.05));
   #include <colorspace_fragment>
 }`;
 

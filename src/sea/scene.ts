@@ -172,6 +172,8 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   let running = false;
   let planned = false;
   let picked = options.look;
+  /** For the browser checks: whose portrait is being taken, and from where beside it. */
+  let posing: { name: string; x: number; y: number; z: number } | null = null;
 
   const done = () => (trip ? trip.time / trip.seconds : 1);
   const stopOf = (id: PlaceId) => at(models.stopOf(id) ?? 'vibemessage');
@@ -210,6 +212,14 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     if (view.y < 0 && !still) camera.position.y += Math.sin(now.time * 0.5) * 0.12;
     camera.rotation.set(view.pitch, view.yaw, next.roll, 'YXZ');
     camera.setViewOffset(now.width, now.height, -view.right * now.width, view.up * now.height, now.width, now.height);
+    if (posing) {
+      const at = life.schools(now.time).find((s) => s.name === posing!.name);
+      if (at) {
+        camera.position.set(at.x + posing.x, at.y + posing.y, at.z + posing.z);
+        camera.lookAt(at.x, at.y, at.z);
+        camera.clearViewOffset();
+      }
+    }
     camera.updateMatrixWorld();
     if (trip) {
       options.onTrip(done());
@@ -234,7 +244,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     const [upper, lower] = [scale[next - 1], scale[next]];
     const k = Math.min(1, (deep - upper[0]) / (lower[0] - upper[0]));
     (['uWaterTop', 'uWaterMid', 'uWaterLow'] as const).forEach((key, i) => shared[key].value.set(upper[i + 1] as string).lerp(tint.set(lower[i + 1] as string), k));
-    shared.uRays.value = (night ? 0.16 : 0.62) * Math.exp(-deep * 0.052);
+    shared.uRays.value = (night ? 0.16 : 0.78) * Math.exp(-deep * 0.052);
     shared.uMurk.value = 0.036 + 0.01 * smooth(deep / 36);
     spot.set(CITY.x - view.x, CITY.y - view.y, CITY.z - view.z);
     const off = spot.length();
@@ -270,11 +280,15 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   const READING: Seat = { x: 0.02, y: -0.84, size: 0.22, bow: 1.7 };
   const LOOKING: Seat = { x: 0.42, y: -0.02, size: 0.5 };
   const AWAY: Seat = { x: 2.7, y: 0.4, size: 0.34 };
+  /** Where the whale is, while it goes by. */
+  let passing: Vector3 | null = null;
   /** What the lamp falls on. By the reef it goes from one thing to the next by itself, and follows the pointer as long as that's moving. */
   function aimed(): Vector3 | null {
     const patch = trip ? null : models.landed(place);
     // On a smaller work's page, the garden behind the model.
     if (patch) return target.set(patch.x + 2.6 + (now.still ? 0 : 4.6 * Math.sin(now.time * 0.24)), BED + 1.4, patch.z - 5.5);
+    // It runs along the whale's side, from its tail to its eye.
+    if (passing && !now.still) return target.copy(passing).add(spot.set(-4 + 9 * smooth((now.route - QUESTIONS - 0.2) / 0.5), -0.6, 1.2));
     if (place !== DIVE || trip || now.route < PROJECTS - 0.5 || now.route > QUESTIONS + 0.5) return null;
     const round = ROUNDS[now.route < PROJECTS + 0.5 ? 0 : 1];
     if (now.still) return target.set(...round[0]);
@@ -368,6 +382,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     city.step(dt, now.still, 1 - smooth((Math.abs(now.route - THEMES) - 0.2) / 0.55));
     city.show(view.y);
     hush(dive);
+    if (posing) shared.uCalm.value = 0;
 
     const near = camera.position.y > -9;
     const called = now.route > NIGHT - 0.25 && place === DIVE;
@@ -377,6 +392,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     surface.step(near, called, shore.shoals, surfaced() && submarine.parts[0].visible ? [submarineRoom(submarine.at.x, submarine.at.z, surfacedAt(now.portrait).size)] : []);
     if (!now.night && near) life.roam(now.time, now.portrait, now.aspect, poses[0], [surface.hero], greeting);
     life.show(camera.position.y, now.night, now.route);
+    passing = life.pass(place === DIVE && !trip ? now.route : -1, poses[QUESTIONS], poses[QUESTIONS + 1], now.rehearsing && now.route === QUESTIONS);
     const { balls, walls } = obstacles();
     life.flee(now.still ? 0 : dt, now.time, camera.position, scare, balls, walls);
     if (dt && !now.night && near) for (const [x, z] of life.splashes(now.time - dt, now.time)) surface.ripple(x, z, 0.3);
@@ -673,6 +689,10 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
         if (o instanceof Mesh || o instanceof Points) found.push({ name: o.name || o.geometry.type, calls: o.renderOrder, hide: (on) => (on ? o.layers.disableAll() : o.layers.enable(0)) });
       });
       return found;
+    },
+    /** For the browser checks: stand beside an animal, this far off. */
+    pose(name: string, x: number, y: number, z: number) {
+      posing = name ? { name, x, y, z } : null;
     },
     /** For the browser checks: where the camera is. */
     report: () => ({ quality, finish: finish?.at ?? 0, place, route: now.route, flying: trip !== null, x: view.x, y: view.y, z: view.z }),

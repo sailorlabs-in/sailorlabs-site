@@ -55,6 +55,8 @@ export function createShared(camera: PerspectiveCamera) {
     /** The box the words are in, how calm the water is there, and how high the picture is. */
     uQuiet: { value: new Vector4() },
     uCalm: { value: 0 },
+    /** The box a screenshot is in, the same way. Nothing small may drift in front of it. */
+    uPrintAt: { value: new Vector4(0, 0, 0, 0) },
     uTall: { value: 1 },
     /** What the finishing pass takes over, see finish.ts. */
     uBare: { value: 1 },

@@ -389,12 +389,15 @@ export const speckFragment = /* glsl */ `
 varying float vShow;
 varying float vRound;
 ${LIGHT}
+uniform vec4 uPrintAt;
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
   float speck = 1.0 - smoothstep(0.2, 1.0, r);
   float bubble = smoothstep(0.55, 0.9, r) * (1.0 - smoothstep(0.9, 1.0, r)) + (1.0 - smoothstep(0.0, 0.22, length(gl_PointCoord - vec2(0.36, 0.34)))) * 0.8;
   float show = vShow * 0.55;
   show *= 1.0 - 0.94 * calmHere();
+  vec2 off = abs(gl_FragCoord.xy - uPrintAt.xy) - uPrintAt.zw;
+  if (max(off.x, off.y) < 0.0) discard;
   gl_FragColor = vec4(mix(uLightColor, uWaterTop + 0.25, 0.6) * 0.8, mix(speck, bubble, step(0.72, vRound)) * show);
   #include <colorspace_fragment>
 }`;
@@ -508,9 +511,11 @@ void main() {
   float mine = clamp(uOut * 1.9 - abs(seed.w) * 0.9, 0.0, 1.0);
   mine = mine * mine * (3.0 - 2.0 * mine);
   // They keep to the edges, so the picture stays readable. Averaging a few steps rounds the corners.
-  float at = seed.x + uTime * 0.022 - (1.0 - mine) * 0.4;
+  // Some drift further out than others and a little slower, so that they never stand round it like a frame.
+  float far = fract(seed.x * 13.7 + seed.y * 5.3);
+  float at = seed.x + 0.06 * sin(seed.x * 50.0 + uTime * 0.11) + uTime * 0.022 - (1.0 - mine) * 0.4;
   vec2 ring = vec2(0.0);
-  for (int i = -2; i <= 2; i++) ring += edge(at + float(i) * 0.022, uReach + vec2(0.3)) * 0.2;
+  for (int i = -2; i <= 2; i++) ring += edge(at + float(i) * 0.022, uReach + vec2(0.24 + 0.72 * far * far)) * 0.2;
   // Give the words room.
   if (ring.x * uText > 0.0) ring.x *= 0.86;
   if (uText == 0.0 && ring.y < 0.0) ring.y *= 0.8;
@@ -524,7 +529,7 @@ void main() {
   vec3 off = middle - uBoat.xyz;
   float gap = max(length(off), 0.001);
   middle += off / gap * (pow(gap * gap * gap + uBoat.w * uBoat.w * uBoat.w, 1.0 / 3.0) - gap) * mine;
-  vec3 view = middle + p * uSize * (0.75 + 0.5 * abs(seed.w)) * smoothstep(0.12, 0.6, mine);
+  vec3 view = middle + p * uSize * (0.6 + 0.65 * fract(seed.x * 7.3 + seed.z)) * smoothstep(0.12, 0.6, mine);
   vWorld = (uFrame * vec4(view, 1.0)).xyz;
   vBary = bary;
   vTint = tint;

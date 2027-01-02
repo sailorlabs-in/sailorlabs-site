@@ -79,7 +79,7 @@ export const STUDIES: Record<string, Study> = {
       'It is built on Next.js 14, which is no longer the newest.',
       'Running your own copy means finding a home for the pictures too.',
     ],
-    company: 'angelfish',
+    company: 'fusilier',
   },
 
   ejsviewer: {
@@ -117,7 +117,7 @@ export const STUDIES: Record<string, Study> = {
       'The preview is drawn by your browser. Outlook may still have ideas of its own.',
       'Test emails are limited in number, since they pass through our server.',
     ],
-    company: 'clownfish',
+    company: 'bannerfish',
   },
 
   vibemessage: {
@@ -159,7 +159,7 @@ export const STUDIES: Record<string, Study> = {
       'Running it yourself needs a licence key, PostgreSQL and Redis.',
       'On an iPhone, Apple allows web push only once your site is on the Home Screen.',
     ],
-    company: 'mantas',
+    company: 'manta',
   },
 
   relayflow: {
@@ -274,7 +274,7 @@ export const STUDIES: Record<string, Study> = {
       'It needs PostgreSQL, and Redis for more than one server.',
       'The code is open to read, but ask us before you reuse it.',
     ],
-    company: 'damselfish',
+    company: 'anthias',
   },
 
   worktimetracker: {
@@ -349,7 +349,7 @@ export const STUDIES: Record<string, Study> = {
       'It is written in plain JavaScript, on an older Next.js.',
       'The code is open to read, but ask us before you reuse it.',
     ],
-    company: 'angelfish',
+    company: 'trevally',
   },
 
   keyboardtester: {

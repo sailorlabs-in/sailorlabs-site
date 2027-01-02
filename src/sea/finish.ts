@@ -162,7 +162,7 @@ void main() {
     vec2 top = q.xz - q.y * SUNK.xz / SUNK.y;
     float strand = noise(top * vec2(0.34, 0.2) + uTime * vec2(0.05, 0.02) + 20.0) * (0.35 + 0.65 * noise(top * vec2(1.5, 0.7) - uTime * 0.07 + 70.0));
     float shaft = smoothstep(0.24, 0.56, strand) * exp(q.y * 0.052) * uRays;
-    sum += mix(uWaterTop, vec3(0.75, 1.0, 1.0), 0.35) * shaft * thick * exp(-t * uMurk * 1.5) * 0.085;
+    sum += mix(uWaterTop, vec3(0.75, 1.0, 1.0), 0.35) * shaft * thick * exp(-t * uMurk * 1.5) * 0.12;
     vec3 off = q - uLamp.xyz;
     float far = length(off);
     float ahead_ = dot(off / max(far, 0.05), uLampWay);
