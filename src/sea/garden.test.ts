@@ -22,6 +22,10 @@ describe('what grows', () => {
       expect.soft(low, name).toBeGreaterThan(-0.5);
     }
   });
+  it('keeps the foot of a table coral under its top', () => {
+    // The top is a dish at 0.62 at most, and its fingers stand about a tenth above it.
+    for (const name of ['tableA', 'tableB'] as const) expect(moulds[name].high, name).toBeLessThan(0.78);
+  });
   it('grows the same again from the same seed, and differently from another', () => {
     expect(grow('staghornA', 0.3).position).toEqual(moulds.staghornA.position);
     const [a, b] = [moulds.staghornA.position, moulds.staghornB.position];

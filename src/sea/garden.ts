@@ -343,6 +343,7 @@ function planting(share: number, r: Dice, heads: readonly Head[], clear: readonl
     sit(LOW, 6, [0.35, 0.7], [0.1, 0.95], 0.75, 0.3);
     sit(SOFT, 8, [0.25, 0.45], [-0.15, 0.7], 0.85, 0.2, true);
     sit(['wormA', 'wormB'], 12, [0.07, 0.12], [0.1, 0.9], 0.9, 0.3, true);
+    sit(['shrimp'], 3, [0.14, 0.2], [0.25, 0.85], 0.8, 0.5, true);
   });
 
   // On the sand: thickets, lone boulders, clams and stars, each in the first free place.

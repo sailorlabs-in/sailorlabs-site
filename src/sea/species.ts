@@ -41,6 +41,7 @@ export const SPECIES = {
   humpback: { name: 'Humpback whale', shape: shapes.whale, move: WHALE, swim: [1.35, 1.2, 0.3], coat: 'humpback', skin: ['#ffffff'], gaze: [1.85, -0.12, 0.045], hide: [HIDE.grooved, 3.4, 0.6, 0.5] },
   // Most are females, and orange. The few males are magenta.
   anthias: { name: 'Anthias', shape: shapes.reefFish, move: FISH, swim: [0.2, 9, 0.2], coat: 'anthias', skin: ['#ff8a2a', '#ff7a24', '#ff9a3c', '#d8408c', '#ff8a2a'], gaze: [0.72, 0.08, 0.045] },
+  cleaner: { name: 'Cleaner wrasse', shape: shapes.mackerel, move: FISH, swim: [0.13, 13, 0.2], coat: 'cleaner', gaze: [1.02, 0.03, 0.035], hide: [HIDE.scales, 34, 0.1, 0.8] },
   clownfish: { name: 'Clownfish', shape: shapes.reefFish, move: FISH, swim: [0.125, 9, 0.2], coat: 'clown', skin: ['#ff6a1f', '#ff7a2f'], gaze: [0.72, 0.08, 0.045] },
 } as const satisfies Record<string, Species>;
 export type SpeciesName = keyof typeof SPECIES;

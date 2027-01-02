@@ -46,7 +46,9 @@ export function table(seed: number, fine: number, skin: string, rim: string): Mo
   const [body, pale] = [hex(skin), hex(rim)];
   const edge = (a: number) => 0.86 + 0.1 * bumps(cos(a) * 1.7 + seed, sin(a) * 1.7, 0) + 0.06 * bumps(cos(a) * 6, sin(a) * 6, seed);
   const dish = (d: number) => 0.52 + 0.1 * d * d;
-  clay.tube([[0, -0.1, 0], [0.02, 0.12, 0], [0, 0.34, 0.02], [0, 0.5, 0]], (k) => 0.15 + 0.2 * abs(k - 0.35) ** 1.5 * (k > 0.35 ? 3 : 1), many(14, fine, 7), () => blend(body, [30, 26, 30], 0.3), (k) => ({ shade: mix(0.55, 0.3, k) }));
+  // The foot widens under the top and draws in again, or its closed end would stand up through the middle.
+  const stout = [0.19, 0.15, 0.17, 0.34, 0.05];
+  clay.tube([[0, -0.1, 0], [0.02, 0.12, 0], [0, 0.34, 0.02], [0, 0.455, 0], [0, 0.47, 0]], (k) => stout[round(k * 4)], many(14, fine, 7), () => blend(body, [30, 26, 30], 0.3), (k) => ({ shade: mix(0.55, 0.3, k) }));
   const [sides, rings] = [many(44, fine, 16), many(7, fine)];
   for (const under of [true, false]) {
     const rows = Array.from({ length: rings + 1 }, (_, j) =>
@@ -454,6 +456,32 @@ export function seaStar(seed: number, fine: number, skin: string): Mould {
   return clay.finish();
 }
 
+/** A scarlet cleaner shrimp, which waits on the coral for fish to come and be cleaned, and waves its feelers so that they find it. */
+export function cleanerShrimp(seed: number, fine: number): Mould {
+  const [clay, r] = [new Clay().of('soft'), dice(seed)];
+  const [amber, scarlet, white]: Paint[] = [[238, 170, 84], [206, 26, 30], [250, 246, 236]];
+  const still = { shy: 0.9, shade: 0.85, thin: 0.35 };
+  const spine: P[] = [[-0.5, 0.1, 0], [-0.44, 0.22, 0], [-0.24, 0.32, 0], [0.04, 0.32, 0], [0.3, 0.27, 0], [0.5, 0.29, 0]];
+  const girth = (k: number) => 0.085 * sin(PI * clamp(k * 0.86 + 0.12)) ** 0.6;
+  clay.tube(spine, girth, many(9, fine, 6), () => amber, () => still);
+  // Two red stripes down its back with a white one between, each lying on the last.
+  clay.tube(spine.map((p) => add(p, UP, 0.02)), (k) => girth(k) * 0.9, many(8, fine, 5), () => scarlet, () => still);
+  clay.tube(spine.map((p) => add(p, UP, 0.072)), (k) => girth(k) * 0.34, 4, () => white, () => still);
+  for (const side of [1, -1]) {
+    // Six long feelers in all, white from root to tip.
+    for (let i = 0; i < 3; i++) {
+      const [up, out] = [0.5 - 0.42 * i + r.loose() * 0.1, side * (0.3 + 0.24 * i)];
+      clay.tube([[0.47, 0.31, side * 0.02], [0.72, 0.36 + up * 0.25, out * 0.3], [1.0, 0.38 + up * 0.62, out * 0.72], [1.1, 0.34 + up * 0.8, out * 1.15]], (k) => 0.011 * (1 - 0.6 * k), 3, () => white, (k) => ({ ...still, sway: 0.9 * k * k }));
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = 0.3 - i * 0.1;
+      clay.tube([[x, 0.25, side * 0.04], [x + 0.03, 0.2, side * (0.17 + 0.02 * i)], [x + 0.05 - 0.03 * i, 0, side * (0.22 + 0.03 * i)]], () => 0.009, 3, () => white, () => still);
+    }
+    clay.face(clay.corner([-0.47, 0.13, 0], scarlet, still), clay.corner([-0.66, 0.0, side * 0.04], white, still), clay.corner([-0.6, 0.05, side * 0.17], white, still));
+  }
+  return clay.finish();
+}
+
 /** The seeds of the heads of reef, which the planting needs as well. */
 export const HEADS = { headA: 3, headB: 8, headC: 14 } as const;
 
@@ -489,6 +517,7 @@ const MOULDS = {
   wormA: (f) => treeWorm(3, f, '#c81e2a', '#ffd9a0'),
   wormB: (f) => treeWorm(4, f, '#1c4fb8', '#f4f4ff'),
   seaStar: (f) => seaStar(6, f, '#2f5fd0'),
+  shrimp: (f) => cleanerShrimp(2, f),
 } satisfies Record<string, (fine: number) => Mould>;
 export type MouldName = keyof typeof MOULDS;
 export const MOULD_NAMES = Object.keys(MOULDS) as MouldName[];

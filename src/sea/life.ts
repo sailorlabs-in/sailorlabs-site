@@ -178,6 +178,8 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean, garde
   // They never leave the anemone they were born near.
   const residents = [
     animals({ of: 'clownfish', count: 5, spread: [0.16, 0.1, 0.14], at: [HOST.x, seabed(HOST.x, HOST.z) + 0.44 * HOST.size + 0.12, HOST.z + 0.1], circle: [0.5, 0.55, 0.3] }),
+    // They keep to their own corner of the coral, where other fish come to them.
+    animals({ of: 'cleaner', count: 3, spread: [0.3, 0.14, 0.2], at: [0.5, seabed(0.5, 2.6) + 1.75, 2.9], circle: [0.55, 0.7, 0.28] }),
   ];
 
   const jellies = [

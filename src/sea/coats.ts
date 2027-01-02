@@ -2,7 +2,7 @@
  * The colours each kind of animal wears, drawn from the real species. All of them live in the Indo-Pacific. A number picks one in the
  * shader, so every fish shares one program. Places are on the body: x runs from the tail to the nose, y up, and z out to the side.
  */
-export const COAT = { plain: 0, sergeant: 1, fusilier: 2, banner: 3, mackerel: 4, turtle: 5, manta: 6, shark: 7, lantern: 8, anthias: 9, clown: 10, humpback: 11, spinner: 12, trevally: 13, gull: 14 } as const;
+export const COAT = { plain: 0, sergeant: 1, fusilier: 2, banner: 3, mackerel: 4, turtle: 5, manta: 6, shark: 7, lantern: 8, anthias: 9, clown: 10, humpback: 11, spinner: 12, trevally: 13, gull: 14, cleaner: 15 } as const;
 export type Coat = keyof typeof COAT;
 
 /** Needs the kit and the skins. None of it measures slopes, so it may all stand in branches. */
@@ -131,6 +131,11 @@ vec3 coat(vec3 p, vec3 tint, out vec3 own) {
     c = mix(c, vec3(0.05, 0.08, 0.10), band(y, 0.0, 0.012, 0.015) * smoothstep(-0.2, -0.4, x) * 0.9);
     c = mix(c, vec3(0.04, 0.05, 0.06), smoothstep(0.03, 0.02, distance(p.xy, vec2(0.46, 0.2))));
     return mix(c, vec3(0.30, 0.34, 0.24), smoothstep(-0.8, -1.15, x) * 0.7);
+  }
+  if (uCoat > 14.5) {
+    // Bluestreak cleaner wrasse: one black stripe from its nose, wider and wider down to its tail, in a blue no other fish wears.
+    vec3 c = mix(vec3(0.86, 0.84, 0.66), vec3(0.10, 0.44, 0.98), smoothstep(0.75, -0.1, x));
+    return mix(c * tint, vec3(0.012, 0.014, 0.03), band(y, 0.02, 0.022 + 0.085 * smoothstep(1.0, -0.9, x), 0.012));
   }
   // A crested tern or a gull: white, with a grey mantle and dark wing tips.
   vec3 c = mix(tint, vec3(0.50, 0.57, 0.66), smoothstep(0.02, 0.07, y + 0.05 * out_) * smoothstep(0.34, 0.2, x));
