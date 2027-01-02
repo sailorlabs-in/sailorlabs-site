@@ -1,5 +1,7 @@
 import type { PartKind } from '../sea/parts';
-import type { Company } from '../sea/study';
+import type { Company } from '../sea/models';
+import type { StopName } from '../sea/stops';
+import type { Beat } from '../sea/tour';
 import { PRODUCTS, PROJECTS } from './products';
 
 export interface StudyPart {
@@ -28,9 +30,8 @@ export interface Study {
   flow: { title: string; steps: { name: string; says: string; along: string[] }[] };
   strengths: string[];
   limits: string[];
-  /** Who swims by, and how deep it feels, from 0 to 1. */
+  /** Who swims by. */
   company: Company;
-  deep: number;
 }
 
 const LOOKS = PRODUCTS.find((p) => p.themes)!.themes!;
@@ -79,7 +80,6 @@ export const STUDIES: Record<string, Study> = {
       'Running your own copy means finding a home for the pictures too.',
     ],
     company: 'angelfish',
-    deep: 0.3,
   },
 
   ejsviewer: {
@@ -118,7 +118,6 @@ export const STUDIES: Record<string, Study> = {
       'Test emails are limited in number, since they pass through our server.',
     ],
     company: 'clownfish',
-    deep: 0.4,
   },
 
   vibemessage: {
@@ -161,7 +160,6 @@ export const STUDIES: Record<string, Study> = {
       'On an iPhone, Apple allows web push only once your site is on the Home Screen.',
     ],
     company: 'mantas',
-    deep: 0.5,
   },
 
   relayflow: {
@@ -202,7 +200,6 @@ export const STUDIES: Record<string, Study> = {
       'The code is open to read, but ask us before you reuse it.',
     ],
     company: 'mackerel',
-    deep: 0.62,
   },
 
   cybercitylight: {
@@ -241,7 +238,6 @@ export const STUDIES: Record<string, Study> = {
       'Only five languages have the finer shades. All others get the usual ones.',
     ],
     company: 'lanternfish',
-    deep: 0.8,
   },
 
   sailboard: {
@@ -279,7 +275,6 @@ export const STUDIES: Record<string, Study> = {
       'The code is open to read, but ask us before you reuse it.',
     ],
     company: 'damselfish',
-    deep: 0.7,
   },
 
   worktimetracker: {
@@ -319,7 +314,6 @@ export const STUDIES: Record<string, Study> = {
       'Leave is only a mark on the calendar. It does not change hours or pay.',
     ],
     company: 'turtle',
-    deep: 0.55,
   },
 
   spiritedscore: {
@@ -356,7 +350,6 @@ export const STUDIES: Record<string, Study> = {
       'The code is open to read, but ask us before you reuse it.',
     ],
     company: 'angelfish',
-    deep: 0.45,
   },
 
   keyboardtester: {
@@ -396,12 +389,13 @@ export const STUDIES: Record<string, Study> = {
       'The print screen key may still open your system’s own screenshot window.',
     ],
     company: 'mackerel',
-    deep: 0.5,
   },
 };
 
 export interface Subject {
   id: string;
+  /** The stop of the dive it's reached from. */
+  stop: StopName;
   name: string;
   does: string;
   study: Study;
@@ -413,7 +407,16 @@ export interface Subject {
 export const SUBJECTS: Subject[] = [
   ...PRODUCTS.map((p) => ({ id: p.id, name: p.name, does: p.does, links: [{ label: p.action ?? `Open ${p.name}`, url: p.url }, ...p.links], product: p })),
   ...PROJECTS.map(({ id, name, does, links }) => ({ id, name, does, links })),
-].map((s) => ({ ...s, study: STUDIES[s.id] }));
+].map((s) => ({ ...s, stop: ('product' in s ? s.id : 'projects') as StopName, study: STUDIES[s.id] }));
 
 export const subjectOf = (id: string) => SUBJECTS.find((s) => s.id === id);
 export const pageOf = (id: string) => `/projects/${id}`;
+
+/** What each stretch of a project's page is about, from top to bottom. The model opens as you arrive. */
+export const beatsOf = ({ parts, flow }: Study): Beat[] => [
+  { show: 'whole' },
+  { show: 'whole' },
+  ...parts.map((_, at): Beat => ({ show: 'part', at })),
+  ...flow.steps.map((_, at): Beat => ({ show: 'flow', at })),
+  { show: 'rest' },
+];

@@ -2,6 +2,7 @@ import Image from 'next/image';
 import type { Product } from '../lib/products';
 import { pageOf } from '../lib/studies';
 import { CopyButton } from './CopyButton';
+import { Go } from './sea';
 
 interface Props {
   product: Product;
@@ -55,9 +56,9 @@ export function ProductStop({ product: p, theme = 0, onTheme }: Props) {
             <a className="button" href={p.url}>
               {p.action ?? `Open ${p.name}`}
             </a>
-            <a href={pageOf(p.id)} aria-label={`How it is made, ${p.name}`}>
+            <Go href={pageOf(p.id)} aria-label={`How it is made, ${p.name}`}>
               How it is made
-            </a>
+            </Go>
             {p.links.map((l) => (
               <a key={l.url} href={l.url} aria-label={`${l.label}, ${p.name}`}>
                 {l.label}

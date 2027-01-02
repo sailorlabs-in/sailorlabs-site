@@ -1,8 +1,8 @@
 # SailorLabs site: guide for AI agents
 
-One long page about SailorLabs' products, drawn as a dive, and a smaller page about how each project is made. On the long one, a single three.js
-canvas sits behind everything, and scrolling moves the camera from the surface to the seabed and back up at night. On a project's page, scrolling
-takes a 3D model of that project apart. Next.js (App Router), React, TypeScript, three.js.
+One long page about SailorLabs' products, drawn as a dive, and a smaller page about how each project is made. **It is one sea.** A single three.js
+canvas in the root layout stays behind every page. On the long one, scrolling moves the camera from the surface to the seabed and back up at night.
+A project's page is another place in the same water, where scrolling takes a 3D model of that project apart. Links move the camera, never reload. Next.js (App Router), React, TypeScript, three.js.
 
 Read this first. Then read the one that fits the job:
 
@@ -29,16 +29,25 @@ Run `typecheck`, `test` and `build` before you call a change done. There is no l
 | :-- | :-- |
 | `src/lib/products.ts`, `offers.ts`, `questions.ts`, `message.ts` | All the words about products. Change copy here, not in components |
 | `src/lib/studies.ts` | The words and the parts of each project's own page |
-| `src/components/Site.tsx` | The page: section order and the settings |
-| `src/components/Study.tsx`, `src/app/projects/[id]` | A project's own page, and the bridge to its scene |
+| `src/components/Shell.tsx` | What stays while pages change: the canvas, header, depth line, music and settings. In the root layout |
+| `src/components/Site.tsx` | The long page: section order |
+| `src/components/Study.tsx`, `src/app/projects/[id]` | A project's own page |
+| `src/components/Lost.tsx` | The not-found page |
+| `src/components/sea.tsx` | `usePage`, which says what page is in front, and `Go`, the link for every address on this site |
+| `src/lib/pilot.ts` | The only bridge between the pages and the scene. Starts the scene, reads the scroll, follows links. No React |
+| `src/lib/dive-page.ts`, `study-page.ts` | What each kind of page tells the pilot: where its sections, pictures and words are |
 | `src/lib/settings.ts` | Saved choices, shared by both kinds of page |
 | `src/components/Settings.tsx` | The one menu for Music, Motion, Scroll jump and Blueprint |
-| `src/components/Stage.tsx` | The only bridge between the page and the scene |
 | `src/lib/ticks.ts` | One tick of the wheel, one section |
 | `src/sea/stops.ts` | The camera's and the submarine's place at each section, and which animals live there |
 | `src/sea/open-water.ts` | Where the dolphins leap and the whale dives |
-| `src/sea/scene.ts` | The 3D world and its frame loop |
-| `src/sea/study.ts`, `tour.ts`, `parts.ts` | The scene on a project's page, where its camera goes, and the models it's built from |
+| `src/sea/scene.ts` | The conductor: one renderer, one camera, the frame loop, trips, the submarine's seat |
+| `src/sea/moment.ts` | What every part of the scene shares each frame: the time, the screen and the common uniforms |
+| `src/sea/surface.ts`, `held.ts`, `specks.ts` | The sea's surface and its boats; the sheets, models and flask the page keeps room for; drifting specks and bubbles |
+| `src/sea/places.ts`, `trip.ts` | Where each page is in the sea, and how the camera gets from one to another |
+| `src/sea/models.ts`, `tour.ts`, `parts.ts` | The projects taken apart, where the camera goes on their pages, and the pieces they're built from |
+| `src/sea/quality.ts` | How many pixels to draw on a slow machine |
+| `scripts` | Checks in a real browser, with no packages. See below |
 | `src/sea/*` | Pure geometry, shaders and motion. No React here |
 | `src/app/globals.css` | All the styles, with the colours at the top |
 | `src/app/api/contact/route.ts` | The only server code: sends the contact form |
@@ -87,16 +96,28 @@ Commit or push only when asked.
 - **Dolphins and the whale keep to open water**, and never look as if they were at an island. `open-water.test.ts` checks it on every shape of screen.
 - **The submarine has no face.** Portholes only, no eyes and no mouth. The owner chose this look from a picture. Its front is a small, round dome of sky blue
   glass, closed at the tip. Don't make it long, pointed or the colour of cream.
-- **`isStill.current` and `jumps.current` in `Stage.tsx` are refs on purpose.** Its big effect must not run again when a setting changes, or
-  the whole scene is rebuilt.
-- **`shaders.ts`, `life-shaders.ts`, `skins.ts`, `shore.ts`, `flask.ts`, `charms.ts` and `study.ts` have GLSL inside strings.** TypeScript can't check them. A mistake only shows in the
+- **The pilot's `mount` runs once for the whole visit.** Settings reach it through `choose`. Nothing that changes may go in that effect's list in
+  `Shell.tsx`, or the whole scene is rebuilt.
+- **Links inside the site are `Go`, never `<a>`.** A plain link reloads the page, and the sea and the music with it. `scripts/walk.ts` checks.
+- **The layout is the same before the scene is up as after.** Only `html[data-sea='off']` and no scripts pack it closer. Otherwise a refresh loses
+  the visitor's place.
+- **`shaders.ts`, `life-shaders.ts`, `skins.ts`, `shore.ts`, `flask.ts`, `charms.ts` and `models.ts` have GLSL inside strings.** TypeScript can't check them. A mistake only shows in the
   browser console, so open the page after editing one.
 - **Next.js here is newer than most training data.** Its docs are in `node_modules/next/dist/docs`. Check there before using an API from memory.
   three.js is the same: check `node_modules/three/src`.
 
 ## Checking your work in a browser
 
-Tests cover the maths, not the picture. For anything you can see, run the site and check:
+Tests cover the maths, not the picture. With a production build running (`npx next start -p 3210`):
+
+```
+node scripts/walk.ts [390x844]        # every link, back and forward: same canvas, no reload, scroll kept
+node scripts/modes.ts [still,nogl]    # Motion off, no WebGL, no scripts, keyboard, 320 px, lost graphics card
+node scripts/stops.ts <folder> 1440x900 . projects/relayflow    # a picture of every stop, and console errors
+node scripts/sheet.ts <out.jpg> <columns> <width> <pictures>    # many pictures on one sheet
+```
+
+For anything you can see, look at the pictures, and then try the site yourself:
 
 1. Scroll from top to bottom and back, one tick at a time. Each section settles with its words clear.
 2. Click open water: bubbles. Click the submarine, the octopus and the seal: they react. Move the pointer through the fish: they glide away, no jumps.

@@ -103,16 +103,22 @@ ul { list-style: none; padding: 0; }
 @media (max-aspect-ratio: 9/10) { .stage { background-image: url('/sea-day-tall.webp'), linear-gradient(#b4d6fb, #deedfc); } }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.4s; }
 html[data-sea='on'] .stage canvas { opacity: 1; }
-.boat-names { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s; }
-html[data-place='night'] .boat-names { opacity: 1; }
-.boat-names span {
+.names span {
   position: absolute;
   top: 0;
   left: 0;
-  font-weight: 600;
+  opacity: 0;
+  font-weight: 650;
+  line-height: 1.2;
   white-space: nowrap;
-  text-shadow: 0 0 8px var(--navy), 0 0 3px var(--navy);
+  text-shadow: 0 0 0.5rem rgb(7 23 58 / 0.95), 0 0 0.1875rem rgb(7 23 58 / 0.9);
 }
+
+/* On a trip between two places the old words leave at once, and the new ones are in before it's over. */
+main { transition: opacity 0.35s; }
+html[data-flight] main { opacity: 0; transition-duration: 0.16s; }
+/* Headings take the focus when the page changes, so that it's read out. They aren't something to press. */
+:is(h1, h2, h3):focus { outline: none; }
 
 /* Header */
 .header {
@@ -198,9 +204,10 @@ html[data-sea='off'] #settings [data-setting='blueprint'], html[data-sea='off'] 
 .journey { position: relative; overflow-x: clip; }
 .stop { position: relative; --coming: 0; --going: 0; }
 .stop:not(.hero) { background: #0b419c; }
-html:not([data-sea='on']) .projects { background: #0b2f78; }
-html:not([data-sea='on']) .contact { background: var(--navy); }
-html[data-sea='on'] .stop { background: none; }
+html[data-sea='off'] .projects { background: #0b2f78; }
+html[data-sea='off'] .contact { background: var(--navy); }
+html:not([data-sea='off']) .stop { background: none; }
+@media (scripting: none) { .stop:not(.hero) { background: #0b419c !important; } .projects { background: #0b2f78 !important; } .contact { background: var(--navy) !important; } }
 
 .copy > * {
   --late: 0;
@@ -214,6 +221,8 @@ html[data-sea='on'] .stop { background: none; }
 .copy > :nth-child(3) { --late: 2; }
 .copy > :nth-child(n + 4) { --late: 3; }
 html[data-still='true'] .copy > * { opacity: 1; transform: none; }
+/* While the words are being measured */
+.journey[data-flat] .copy > * { transform: none; }
 .stop:not(.hero) .copy { text-shadow: 0 0 1.25rem rgb(11 31 75 / 0.55); }
 .copy .button { text-shadow: none; }
 /* The headline is gone before it reaches the menu. */
@@ -229,12 +238,12 @@ html[data-open] .hero h1 span { animation: surface 1.1s calc(0.75s + var(--i) * 
 
 /* What we make. A small model floats in each .charm. */
 .provide { display: grid; align-items: center; min-height: 100svh; margin-block: 30svh 20svh; padding: 6.5rem var(--gutter) 3rem; }
-html:not([data-sea='on']) .provide { margin-block: 0; }
+html[data-sea='off'] .provide { margin-block: 0; }
 .provide ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.75rem, 5svh, 3.25rem) clamp(2rem, 5vw, 5rem); max-width: 68rem; margin-top: clamp(2rem, 6svh, 4rem); }
 .provide li { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 1.75rem; align-items: center; }
 .charm { width: 100%; aspect-ratio: 1; }
-html:not([data-sea='on']) .provide li { grid-template-columns: minmax(0, 1fr); }
-html:not([data-sea='on']) .charm { display: none; }
+html[data-sea='off'] .provide li { grid-template-columns: minmax(0, 1fr); }
+html[data-sea='off'] .charm { display: none; }
 .provide h3 { font-size: 1.75rem; letter-spacing: -0.02em; line-height: 1.1; }
 .provide li p { margin-block: 0.5rem 0.25rem; }
 .provide .links { gap: 0 1.25rem; }
@@ -309,7 +318,7 @@ html[data-sea='on'] .slot img { opacity: 0; }
 
 /* Questions. The octopus sits to the right. */
 .questions { min-height: 160svh; padding: 18svh var(--gutter) 10svh; }
-html[data-still='true'] .questions, html:not([data-sea='on']) .questions { min-height: 100svh; }
+html[data-still='true'] .questions, html[data-sea='off'] .questions { min-height: 100svh; }
 .asked { max-width: 37rem; margin-top: clamp(1.5rem, 4svh, 2.5rem); perspective: 60rem; interpolate-size: allow-keywords; }
 .asked details { border-top: 1.5px solid rgb(169 205 255 / 0.45); }
 .asked details:last-child { border-bottom: 1.5px solid rgb(169 205 255 / 0.45); }
@@ -370,7 +379,7 @@ html[data-still='true'] .questions, html:not([data-sea='on']) .questions { min-h
 
 /* One message. It holds still while you scroll through its story. */
 .message { height: 520svh; margin-top: 60svh; }
-html[data-still='true'] .message, html:not([data-sea='on']) .message { height: auto; margin-top: 0; }
+html[data-still='true'] .message, html[data-sea='off'] .message { height: auto; margin-top: 0; }
 @media (scripting: none) { .message { height: auto; } }
 .message .hold { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
 .message h2 { font-size: clamp(2.5rem, min(5vw, 9svh), 4.75rem); }
@@ -383,7 +392,7 @@ html[data-sea='on']:not([data-still='true']) .message li:not([data-now]) { opaci
 html[data-sea='on']:not([data-still='true']) .message li[data-now]::before { background: var(--white); border-color: var(--white); color: var(--navy); }
 .message .links { margin-top: clamp(0.5rem, 2svh, 1.25rem); }
 .desk { justify-self: center; width: min(100%, 74svh); aspect-ratio: 1; }
-html:not([data-sea='on']) .desk { display: none; }
+html[data-sea='off'] .desk { display: none; }
 
 .projects { min-height: 170svh; padding: 22svh var(--gutter) 10svh; }
 html[data-still='true'] .projects { min-height: 100svh; }
@@ -392,7 +401,7 @@ html[data-still='true'] .projects { min-height: 100svh; }
 .projects li p { margin-block: 0.5rem 0.25rem; }
 
 .contact { isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; min-height: 100svh; margin-top: 60svh; padding: clamp(6rem, 15svh, 10rem) var(--gutter) max(1.25rem, env(safe-area-inset-bottom)); }
-html:not([data-sea='on']) .contact { margin-top: 0; }
+html[data-sea='off'] .contact { margin-top: 0; }
 .contact h2 { font-size: clamp(3rem, min(8.5vw, 13svh), 7.5rem); }
 .contact footer { margin-top: 3rem; }
 .contact footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 2rem; }
@@ -542,17 +551,18 @@ html[data-blueprint] .hero .button.primary { background: var(--white); color: va
 }
 
 /* A page about one project. The model stands on the right, or on top on a phone, and the words go by beside it. */
-.header.away { color: var(--white); }
-.header.away::before { opacity: 1; }
-.away .on-light { opacity: 0; }
-.away .on-dark { opacity: 1; }
-.stage.deep { background: linear-gradient(#1d62bd, #0b419c 45%, #0a2a68); }
-.part-names span { position: absolute; top: 0; left: 0; opacity: 0; font-weight: 650; line-height: 1.2; white-space: nowrap; text-shadow: 0 0 0.5rem rgb(7 23 58 / 0.95), 0 0 0.1875rem rgb(7 23 58 / 0.9); }
+/* They are always under water, so the header says so before any script does. */
+body:has(main:is(.study, .lost)) {
+  & .header { color: var(--white); }
+  & .header::before, & .on-dark { opacity: 1; }
+  & .on-light { opacity: 0; }
+}
+body:has(main:is(.study, .lost)) .stage { background: linear-gradient(#1d62bd, #0b419c 45%, #0a2a68); }
 .study { position: relative; overflow-x: clip; touch-action: pan-y; }
 .beat { --far: 0; display: grid; align-items: center; padding: 5.5rem var(--gutter) 2rem; }
-html[data-sea='on'] .beat { min-height: 100svh; }
+html:not([data-sea='off']) .beat { min-height: 100svh; }
 .words { max-width: min(34rem, 42vw); text-shadow: 0 0 1.25rem rgb(11 31 75 / 0.55); }
-html:not([data-sea='on']) .words { max-width: 42rem; }
+html[data-sea='off'] .words { max-width: 42rem; }
 .study h1 { font-size: clamp(3rem, 7vw, 6.5rem); letter-spacing: -0.045em; line-height: 0.9; }
 .study h2 { font-size: clamp(2.5rem, 5vw, 4.75rem); }
 .study .beat h3 { font-size: clamp(2rem, 3.4vw, 3.25rem); line-height: 1; }
@@ -565,13 +575,13 @@ html:not([data-sea='on']) .words { max-width: 42rem; }
 .made-with { margin-top: 0.75rem; color: #cfe2ff; font-weight: 600; }
 .beat .words > p:not(.does, .made-with), .step p { margin-top: 0.75rem; font-size: clamp(1.125rem, 1.45vw, 1.3125rem); }
 .beat .words > .turn-me { color: #cfe2ff; font-size: 1.125rem; }
-html:not([data-sea='on']) .turn-me { display: none; }
+html[data-sea='off'] .turn-me { display: none; }
 .step { margin-top: 0; }
 h2 + .step { margin-top: clamp(1.5rem, 5svh, 3rem); }
 .study .beat .step h3 { display: flex; gap: 0.875rem; align-items: center; font-size: clamp(1.625rem, 2.6vw, 2.5rem); }
 .step h3 span { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; background: var(--white); color: var(--navy); font: 650 1.25rem/1 var(--text); letter-spacing: 0; text-shadow: none; }
 .verdict { position: relative; min-height: 100svh; padding: 30svh var(--gutter) max(1.5rem, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgb(7 23 58 / 0.88) 26svh); }
-html:not([data-sea='on']) .verdict { padding-top: 6rem; }
+html[data-sea='off'] .verdict { padding-top: 6rem; }
 .sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem clamp(2rem, 6vw, 6rem); margin-top: clamp(1.75rem, 5svh, 3rem); }
 .sides h3 { font-size: 1.75rem; letter-spacing: -0.02em; line-height: 1.1; }
 .sides ul { display: grid; gap: 0.75rem; margin-top: 1rem; }
@@ -588,24 +598,35 @@ html:not([data-sea='on']) .verdict { padding-top: 6rem; }
 /* On a tall screen the words pass under the model, so only those being read are shown. */
 @media (max-aspect-ratio: 9/10) {
   /* The sand is paler than the water, and the words lie over it here. */
-  .stage.deep::after { content: ''; position: absolute; inset: 42% 0 0; background: linear-gradient(transparent, rgb(7 23 58 / 0.42) 22%); pointer-events: none; }
-  html[data-sea='on'] .beat { align-items: start; min-height: 120svh; padding: 60svh var(--gutter) 2rem; }
-  html[data-sea='on'] .first { min-height: 100svh; padding-top: 46svh; }
+  body:has(main.study) .stage::after { content: ''; position: absolute; inset: 42% 0 0; background: linear-gradient(transparent, rgb(7 23 58 / 0.42) 22%); pointer-events: none; }
+  html:not([data-sea='off']) .beat { align-items: start; min-height: 120svh; padding: 60svh var(--gutter) 2rem; }
+  html:not([data-sea='off']) .first { min-height: 100svh; padding-top: 46svh; }
   .words { max-width: 38rem; }
   html[data-sea='on'] .words { opacity: calc(1 - var(--far) * 3.6); }
-  .part-names { font-size: 0.9375rem; }
+  body:has(main.study) .names { font-size: 0.9375rem; }
 }
-@media (max-width: 23rem), (max-aspect-ratio: 9/10) and (max-height: 42rem) { .part-names { font-size: 0.8125rem; } }
+@media (max-width: 23rem), (max-aspect-ratio: 9/10) and (max-height: 42rem) { body:has(main.study) .names { font-size: 0.8125rem; } }
 @media (max-width: 45rem) {
   .study dl div { grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.75rem; }
   .sides { grid-template-columns: minmax(0, 1fr); }
-  html:not([data-sea='on']) .first { padding-top: 8rem; }
+  html[data-sea='off'] .first { padding-top: 8rem; }
   .study .links, .study dl { margin-top: 1rem; }
   .beat .words > p:not(.does, .made-with), .step p { font-size: 1.0625rem; }
 }
 
-.lost { min-height: 100svh; padding: clamp(6rem, 20svh, 12rem) var(--gutter); background: var(--navy); }
+.lost { position: relative; min-height: 100svh; padding: clamp(6rem, 20svh, 12rem) var(--gutter); }
 .lost h1 { font-size: clamp(3.25rem, 10vw, 9rem); letter-spacing: -0.045em; }
 .lost .lede { margin-block: 1.5rem 2rem; }
 .lost .button { border-color: var(--white); color: var(--white); }
 .lost .button:hover { background: var(--white); color: var(--navy); }
+
+/* Without scripts there's no sea to leave room for. */
+@media (scripting: none) {
+  html .provide, html .message, html .contact { margin-block: 0; }
+  html .provide li { grid-template-columns: minmax(0, 1fr); }
+  .charm, .desk, .turn-me { display: none; }
+  html .questions, html .projects, html:not([data-sea='off']) .beat { min-height: 0; }
+  html:not([data-sea='off']) .beat { align-items: start; padding: 3rem var(--gutter) 1rem; }
+  html:not([data-sea='off']) .first, html .verdict { padding-top: 7rem; }
+  .words { max-width: 42rem; }
+}

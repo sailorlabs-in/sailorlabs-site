@@ -17,7 +17,7 @@ export const CLOSED = 0.72;
 /** Room round the outermost parts, and round one on its own. */
 const EDGE = 2.1;
 const ALONE = 2.7;
-const HALF = Math.tan((38 * Math.PI) / 360);
+const HALF = Math.tan((40 * Math.PI) / 360);
 
 export interface Look {
   /** What the camera looks at, from the middle of the model. */
@@ -40,9 +40,9 @@ export interface Look {
  */
 function standAt(beat: Beat, parts: readonly Placed[], aspect: number, top: number): Look {
   const portrait = aspect < 0.9;
-  const [wide, high] = portrait ? [0.94, 0.48 - top] : [0.5, 0.86 - top];
+  const [wide, high] = portrait ? [0.94, 0.48 - top] : [0.44, 0.86 - top];
   const fit = (w: number, h: number) => Math.max(w / (2 * HALF * aspect * wide), h / (2 * HALF * high));
-  const frame = { right: portrait ? 0 : 0.23, up: portrait ? 0.235 - top / 2 : -top / 2 };
+  const frame = { right: portrait ? 0 : 0.2, up: portrait ? 0.235 - top / 2 : -top / 2 };
   if (beat.show === 'part') {
     const [x, y, z] = parts[beat.at].at;
     return { ...frame, x, y, z, away: fit(ALONE, ALONE) + 0.4, yaw: beat.at % 2 ? -0.3 : 0.3, pitch: 0.12, spread: 1 };

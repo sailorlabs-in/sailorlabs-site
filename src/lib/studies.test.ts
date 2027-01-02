@@ -71,7 +71,7 @@ for (const { id, name, product, study } of SUBJECTS) {
 
     it('stands beside the words, or above them on a tall screen', () => {
       const beats: Beat[] = [{ show: 'closed' }, { show: 'whole' }, ...parts.map((_, at): Beat => ({ show: 'part', at })), { show: 'flow', at: 0 }];
-      const camera = new PerspectiveCamera(38);
+      const camera = new PerspectiveCamera(40);
       for (const [aspect, top] of [[0.46, 0.11], [0.56, 0.16], [0.75, 0.08], [1.25, 0.08], [1.6, 0.08], [1.78, 0.07], [2.16, 0.19], [2.35, 0.07]]) {
         beats.forEach((beat, route) => {
           const look = lookAt(route, beats, parts, aspect, top);

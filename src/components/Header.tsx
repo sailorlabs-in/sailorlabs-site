@@ -1,21 +1,20 @@
 import { GITHUB } from '../lib/products';
+import { Go } from './sea';
 import { Settings, type Setting } from './Settings';
 
-/** `away` is for a page other than the home page, always under water. */
-export function Header({ settings, away = false }: { settings: Setting[]; away?: boolean }) {
-  const to = (id: string) => (away ? `/#${id}` : `#${id}`);
+export function Header({ settings }: { settings: Setting[] }) {
   return (
-    <header className={away ? 'header away' : 'header'}>
-      <a className="logo" href={away ? '/' : '#top'} aria-label={away ? 'SailorLabs, home' : 'SailorLabs, back to the surface'}>
+    <header className="header">
+      <Go className="logo" href="/#top" aria-label="SailorLabs, back to the surface">
         <img className="on-light" src="/brand/sailorlabs-horizontal-color-on-light.svg" alt="" width="137" height="36" />
         <img className="on-dark" src="/brand/sailorlabs-horizontal-color-on-dark.svg" alt="" width="137" height="36" />
-      </a>
+      </Go>
       <nav aria-label="Main">
-        <a href={to('provide')}>What we make</a>
-        <a href={to('blogforge')}>Products</a>
-        <a className="spare" href={to('projects')}>Projects</a>
-        <a className="roomy" href={to('questions')}>Questions</a>
-        <a href={to('contact')}>Contact</a>
+        <Go href="/#provide">What we make</Go>
+        <Go href="/#blogforge">Products</Go>
+        <Go className="spare" href="/#projects">Projects</Go>
+        <Go className="roomy" href="/#questions">Questions</Go>
+        <Go href="/#contact">Contact</Go>
         <a className="extra" href={GITHUB}>GitHub</a>
       </nav>
       <Settings settings={settings} />

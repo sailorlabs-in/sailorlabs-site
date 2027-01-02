@@ -215,3 +215,7 @@ export const PROJECTS: { id: string; name: string; does: string; links: Link[] }
     ],
   },
 ];
+
+/** The product whose themes the city wears, and those themes. */
+export const THEMED = PRODUCTS.findIndex((p) => p.themes);
+export const THEMES = PRODUCTS[THEMED].themes!;
