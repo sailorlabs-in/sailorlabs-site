@@ -33,6 +33,35 @@ What this is: the rebuild asked for on 2 January 2027, on the branch `deeper-sea
    round land, the paper boat is wet up to an uneven line, and the trade wind has leant every palm the same way. `glass.ts` is the glass you look through: the waterline climbing it, the
    bubbles that clear, and the water that runs off on the way up. Just below the surface you look back at the round window of sky. A tick through the surface takes 2.9 s.
 
+6. **Every other stop, then the project pages.** Each school is a real species with a coat of its own (`species.ts`, `coats.ts`). The whale passes once, close by, on the climb from the seabed,
+   which takes 4.2 s by wheel. On a project's page the dive's animals are gone and one kind keeps the model company. A model that is left behind sinks into the water. Words lie on calm water whose edge only
+   wanders outwards. An address that leads nowhere shows a paper boat on the sand (`sunk.ts`).
+
+7. **Sound, the message, the night.** `surroundings.ts` makes waves, gulls, bubbles, the submarine, the reef and the whale, which follow you down and never restart. The flask is real glass that bends what is
+   behind it, the letter curls, and its light falls on what it passes. A letter that is really sent folds itself into a boat over the form (`folding.ts`), lands and sails to the others with a glowing wake.
+   One that fails stays in the form. Boats have lanterns, and plankton lights up where the pointer or a boat moves the water. Cleaner wrasse and shrimp live on the reef.
+
+### Measured after step 6, at 1440 x 900
+
+| | RTX 3060, `rich` | UHD 770, `plain` |
+| :-- | :-- | :-- |
+| Sea is up, first visit / again | 2.7 s / 1.3 s | 2.67 s / 1.2 s |
+| Every stop | 120 fps (the screen's limit), 2.3 to 3.0 ms a frame, up to 1.47M triangles, 46 programs | 60 fps or more |
+| First screen | | 12.3 ms |
+| What we make | | 9.1 ms |
+| BlogForge, Vibe Message, Cyber City Light | | 7.7, 4.5, 7.8 ms |
+| Smaller works, Questions | | 12.1, 12.1 ms |
+| Message, Contact | | 7.5, 13.1 ms |
+
+`walk.ts` passed 57 of 57 at both sizes, and `modes.ts` 28 of 28.
+
+### Measured during step 7
+
+- UHD 770, `plain`, 1440 x 900: the message takes 8.8 ms with the new flask. At the size of a phone the first screen takes 5.4 ms, the message 3.9 and Contact 5.5.
+- Loading took 4.1 to 4.9 s on both chips, but other programs were busy and even untouched steps were slower. It has to be measured again when the computer is quiet.
+- Contact on the UHD 770 has not been measured since the lanterns and the plankton.
+- The sounds, played into a file: the music sits at about -24 dB, everything else is quieter, and nothing clips.
+
 ### Measured after step 5, at 1440 x 900
 
 | | RTX 3060, `rich` | UHD 770, `plain` |
@@ -55,6 +84,12 @@ What this is: the rebuild asked for on 2 January 2027, on the branch `deeper-sea
 - Coral with no name became staghorn, table, brain and leaf coral, sea fans, soft coral, feather stars, giant clams and Christmas tree worms, all from the Indo-Pacific.
 - The harbour seal is a Hawaiian monk seal. Harbour seals live in cold northern seas.
 - The kelp is now giant kelp, which in that ocean grows only in the cool south, off Australia and New Zealand. It would not stand beside a warm reef. It stays because the brief asks for it.
+- The clownfish of the open water are blue and gold fusiliers. Clownfish never leave their anemone, so they live in one on the reef now.
+- The damselfish are Indo-Pacific sergeants, and the mixed "reef fish" are anthias.
+- The angelfish are schooling bannerfish and bigeye trevally.
+- The neon lanternfish are real ones, silver, with small lights of their own.
+- The turtle is a green turtle, the ray a reef manta, the shark a grey reef shark, the whale a humpback, and the dolphins are spinners.
+- New: bluestreak cleaner wrasse and scarlet cleaner shrimp.
 
 ## What the forest does that the sea did not
 
@@ -64,12 +99,29 @@ What this is: the rebuild asked for on 2 January 2027, on the branch `deeper-sea
 - Quiet behind the words comes from the light. The sea dimmed one animal at a time, which turned them into flat purple shapes.
 - Nothing touches a screenshot.
 
+## Asked for on 2 January 2027
+
+All done:
+
+- The whale disappeared after about two seconds, because the scroll moved it. Now it swims by the clock (`whale.ts`): it passes close by, rises with you, keeps its round behind the message and goes only when nobody could see it go. At Contact its tail begins a dive just after you arrive.
+- Links to other sites open in a new tab on a computer, and in the same one on a phone (`Out.tsx`).
+- Choosing a section in the header is a trip of 1.2 to 2.5 s with a rush of air, and no longer a fast scroll (`cross()` in `pilot.ts`).
+- The water was too blue, and animals in it were only shadows. It is greener and clearer, takes red away more slowly, and gives animals a little light of their own. Nothing shows behind words any more.
+
 ## Left
 
-6. Every other stop, then the project pages. 7. Sound, the message, the night. 8. Speed, phones, fallbacks, docs.
+8. **Speed, phones, fallbacks, docs.**
+   - Measure speed and loading on both chips with nothing else running. Bring `rich` back under 4 s and `plain` under 3 s if they really went over.
+   - Contrast is measured by `contrast.ts`. The dive and four other pages pass at both sizes. Run it on the other projects' pages too.
+   - Memory levels off after 20 trips between pages.
+   - A test that the submarine's `outline()` never covers a screenshot, a word or a control. React's effects running twice in development.
+   - The page's own care: spacing, type sizes, hover and focus, the product details, the form and its errors.
+   - The guides were brought in line with the code on 2 January 2027. Keep them so.
+   - The report: how to run it, pictures from before and after, what was measured, what was left out, every change to the words, the animals that were replaced, and the question about the RelayFlow screenshot.
 
-Small things noticed on the way: jellyfish of the dive swim in front of the model on a phone (`/projects/vibemessage`), and through the camera on trips. The model vanishes
-behind its sheet at the end of a trip home, where the water should hide it. `docs/architecture.md` and `docs/recipes.md` still describe the old `Stage.tsx`.
+Small things noticed on the way:
+
+- At Questions on a phone the picture is dark. At Contact on a phone the form hides the boats.
 
 ## How to check
 
@@ -77,7 +129,7 @@ behind its sheet at the end of a trip home, where the water should hide it. `doc
 
 - `node scripts/stops.ts <folder> 1440x900 .` takes a picture of every stop (`.` is the dive, `projects/vibemessage` a project's page).
 - `node scripts/walk.ts [390x844]` follows every link and proves that it is one sea. 45 seconds.
-- `node scripts/modes.ts` tries every fallback. 20 seconds.
+- `node scripts/modes.ts` tries every fallback, and the form: what is missing, a letter that fails and one that is sent. 20 seconds.
 - `node scripts/speed.ts 1440x900 .` measures loading and frame rates, and `node scripts/weigh.ts 1440x900 .#questions` what each part of a picture costs. `GPU=low` uses the built-in chip.
 - `node scripts/glide.ts <folder> 1440x900 0 1 8` takes eight pictures on the way from the first stop to the second.
 - `node scripts/sheet.ts <out.jpg> <columns> <width> <pictures>` lays them side by side.
