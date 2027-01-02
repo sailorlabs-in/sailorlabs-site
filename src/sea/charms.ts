@@ -1,19 +1,15 @@
 import { BufferAttribute, type BufferGeometry, BufferGeometry as Geometry, Color, DoubleSide, ExtrudeGeometry, type IUniform, LatheGeometry, Matrix4, Mesh, Path, ShaderMaterial, Shape, SphereGeometry, Vector2 } from 'three';
 import { barycentric } from './bary';
-import { plan, water } from './shaders';
+import { LIGHT } from './kit';
+import { paper } from './shaders';
 import { rounded } from './skins';
 
 const { sin, cos, PI, hypot, atan2 } = Math;
 
-const WHITE = '#f4f7fb';
-const NAVY = '#1b2f63';
-const YELLOW = '#ffc72e';
-const CORAL = '#ff6b4a';
-const CYAN = '#5fe3ff';
-const MINT = '#6fe3b4';
-const GREY = '#b9c8de';
+export const PAINT = { white: '#f4f7fb', navy: '#1b2f63', yellow: '#ffc72e', coral: '#ff6b4a', cyan: '#5fe3ff', mint: '#6fe3b4', grey: '#b9c8de' } as const;
+const { white: WHITE, navy: NAVY, yellow: YELLOW, coral: CORAL, cyan: CYAN, mint: MINT, grey: GREY } = PAINT;
 
-interface Piece {
+export interface Piece {
   /** Loose triangles, nine numbers each. */
   shape: Float32Array;
   tint: string;
@@ -21,7 +17,7 @@ interface Piece {
   bob?: number;
 }
 
-const loose = (g: BufferGeometry, place?: Matrix4) => {
+export const loose = (g: BufferGeometry, place?: Matrix4) => {
   const flat = g.index ? g.toNonIndexed() : g;
   if (place) flat.applyMatrix4(place);
   // A lathe pinches to a point at its ends and leaves triangles with no size there.
@@ -35,14 +31,14 @@ const loose = (g: BufferGeometry, place?: Matrix4) => {
 };
 
 /** A shape cut from a thick board with softened edges, its middle at `z`. */
-function cut(shape: Shape, thick: number, z = 0, soft = 0.02, place?: Matrix4) {
+export function cut(shape: Shape, thick: number, z = 0, soft = 0.02, place?: Matrix4) {
   const g = new ExtrudeGeometry(shape, { depth: thick - soft * 2, bevelSize: soft, bevelThickness: soft, bevelOffset: -soft, bevelSegments: 3, curveSegments: 6 });
   g.translate(0, 0, z - thick / 2 + soft);
   return loose(g, place);
 }
 
 /** A box with rounded corners, from its middle and its size. */
-function card(x: number, y: number, wide: number, high: number, corner: number) {
+export function card(x: number, y: number, wide: number, high: number, corner: number) {
   const [l, r, b, t] = [x - wide / 2, x + wide / 2, y - high / 2, y + high / 2];
   const s = new Shape();
   s.moveTo(l + corner, b).lineTo(r - corner, b);
@@ -56,14 +52,14 @@ function card(x: number, y: number, wide: number, high: number, corner: number) 
   return s;
 }
 
-const disc = (x: number, y: number, r: number) => {
+export const disc = (x: number, y: number, r: number) => {
   const s = new Shape();
   s.absarc(x, y, r, 0, PI * 2, false);
   return s;
 };
 
 /** A bar with round ends, from one point to another. */
-function bar([ax, ay]: [number, number], [bx, by]: [number, number], r: number) {
+export function bar([ax, ay]: [number, number], [bx, by]: [number, number], r: number) {
   const a = atan2(by - ay, bx - ax);
   const s = new Shape();
   s.absarc(bx, by, r, a - PI / 2, a + PI / 2, false);
@@ -72,7 +68,7 @@ function bar([ax, ay]: [number, number], [bx, by]: [number, number], r: number) 
   return s;
 }
 
-const outline = (points: [number, number][]) => new Shape(points.map(([x, y]) => new Vector2(x, y)));
+export const outline = (points: [number, number][]) => new Shape(points.map(([x, y]) => new Vector2(x, y)));
 
 /** The solid thing beside each kind of thing SailorLabs provides. About one unit across, facing +z. */
 export const CHARMS = {
@@ -193,42 +189,61 @@ const vertex = /* glsl */ `
 attribute vec3 bary;
 attribute vec4 tint; // colour, and how far it bobs
 uniform float uTime;
-varying vec3 vView;
+varying vec3 vWorld;
+varying vec3 vBody;
 varying vec3 vBary;
 varying vec3 vTint;
 varying vec3 vNormal;
 void main() {
-  vec4 view = modelViewMatrix * vec4(position + vec3(0.0, sin(uTime * 1.5) * 0.035 * tint.w, 0.0), 1.0);
-  vView = view.xyz;
+  vec4 world = modelMatrix * vec4(position + vec3(0.0, sin(uTime * 1.5) * 0.035 * tint.w, 0.0), 1.0);
+  vWorld = world.xyz;
+  vBody = position;
   vBary = bary;
   vTint = tint.rgb;
-  vNormal = normalMatrix * normal;
-  gl_Position = projectionMatrix * view;
+  vNormal = mat3(modelMatrix) * normal;
+  gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
 const fragment = /* glsl */ `
-varying vec3 vView;
+varying vec3 vWorld;
+varying vec3 vBody;
 varying vec3 vBary;
 varying vec3 vTint;
 varying vec3 vNormal;
-${water}
-${plan}
+#ifdef PART
+  uniform float uDim; // how far it has sunk into the water
+  uniform float uGlow;
+#endif
+${LIGHT}
+${paper}
 void main() {
-  vec3 look = normalize(vView);
+  vec3 look = vWorld - uEye;
+  float dist = length(look);
+  look /= dist;
   vec3 n = normalize(vNormal);
   if (dot(n, look) > 0.0) n = -n;
-  vec3 light = normalize(vec3(-0.4, 0.65, 0.68));
-  float lit = 0.52 + 0.56 * clamp(dot(n, light), 0.0, 1.0);
-  vec3 c = vTint * mix(uWaterTop * 0.8 + 0.25, vec3(1.0), lit) * lit;
-  // Painted and polished, with the water's own light round the edge.
-  c += pow(max(dot(reflect(look, n), light), 0.0), 40.0) * 0.35;
-  c += (uWaterTop + 0.12) * pow(1.0 - abs(dot(n, look)), 3.0) * 0.45;
-  gl_FragColor = vec4(planned(c, edges(vBary), -vView.z), 1.0);
+  // Folded from stiff, coloured paper, like everything that's made here.
+  vec3 sheet = fibres(vTint, vec2(vBody.x + vBody.z * 0.7, vBody.y - vBody.z * 0.5) * 0.8);
+  vec3 e = smoothstep(vec3(0.0), fwidth(vBary) * 1.4, vBary);
+  vec3 c = held(sheet, n, 1.0, 0.25, vWorld);
+  c += (uWaterTop + 0.1) * pow(max(0.0, 1.0 - abs(dot(n, look))), 3.0) * 0.22;
+  #ifdef PART
+    c += (vTint * 0.5 + 0.08) * uGlow * (0.35 + 0.65 * pow(max(0.0, 1.0 - abs(dot(n, look))), 1.5));
+    c = sunk(c, look, uDim);
+  #endif
+  #ifdef LOST
+    // It has been down here a while: silt in the folds, and only the lamp to see it by.
+    float silt = smoothstep(0.35, 0.75, noise(vBody.xz * 2.3 + 3.0) * 0.7 + 0.3 * n.y);
+    vec3 old = mix(sheet * vec3(0.80, 0.82, 0.74), vec3(0.34, 0.31, 0.24), silt * 0.45) * (0.9 + 0.1 * min(min(e.x, e.y), e.z));
+    gl_FragColor = sea(lit(old, n, 0.55 + 0.45 * smoothstep(-0.4, 1.2, vBody.y), 0.5, vWorld), vWorld, edges(vBary));
+  #else
+    gl_FragColor = vec4(planned(c, edges(vBary), dist), 1.0);
+  #endif
   #include <colorspace_fragment>
 }`;
 
-export function createCharm(kind: Charm, shared: Record<string, IUniform>) {
-  const pieces: Piece[] = CHARMS[kind]();
+/** Puts the pieces of a model together. A `part` can dim and glow on its own. One that's `lost` lies on the seabed, in whatever light there is. */
+export function assemble(pieces: readonly Piece[], shared: Record<string, IUniform>, as: 'whole' | 'part' | 'lost' = 'whole') {
   const position = Float32Array.from(pieces.flatMap((p) => Array.from(p.shape)));
   const tint = pieces.flatMap(({ shape, tint, bob = 0 }) => {
     const { r, g, b } = new Color(tint);
@@ -239,8 +254,13 @@ export function createCharm(kind: Charm, shared: Record<string, IUniform>) {
   geometry.setAttribute('normal', new BufferAttribute(rounded(position, 40), 3));
   geometry.setAttribute('tint', new BufferAttribute(Float32Array.from(tint), 4));
   geometry.setAttribute('bary', barycentric(position.length / 3));
-  const mesh = new Mesh(geometry, new ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, uniforms: shared, side: DoubleSide }));
+  const mesh = new Mesh(geometry, new ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, defines: as === 'whole' ? {} : { [as.toUpperCase()]: 1 }, uniforms: shared, side: DoubleSide }));
   mesh.frustumCulled = false;
+  return mesh;
+}
+
+export function createCharm(kind: Charm, shared: Record<string, IUniform>) {
+  const mesh = assemble(CHARMS[kind](), shared);
   mesh.visible = false;
   return mesh;
 }

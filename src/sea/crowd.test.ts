@@ -4,7 +4,7 @@ import { PRODUCTS } from '../lib/products';
 import { createCity } from './city';
 import { poseAt } from './journey';
 import { createLife } from './life';
-import { berthAt, boatRoom, crowding, RIDING, submarineRoom, surfacedOn } from './mooring';
+import { berthAt, boatRoom, COURIER, crowding, RIDING, submarineRoom, surfacedOn } from './mooring';
 import { BED } from './sand';
 import { type Ball, roomFor, type School, type Wall } from './shy';
 import { posesFor, seatAt, STOPS } from './stops';
@@ -24,7 +24,7 @@ function setting(route: number, portrait: boolean, aspect: number) {
     return new Vector3(x * high * aspect, y * high, -away).applyMatrix4(camera.matrixWorld);
   };
   const seat = seatAt(route, portrait);
-  const balls: Ball[] = [{ ...at(seat.x, seat.y, 3.1), r: 0.55 }];
+  const balls: Ball[] = [{ ...at(seat.x, seat.y, seat.away), r: 0.16 + (1.37 * seat.size * seat.away) / 5 }];
   const stop = Math.round(route);
   const walls: Wall[] = [];
   if (stop >= FIRST && stop < FIRST + PRODUCTS.length) {
@@ -80,7 +80,7 @@ describe('nobody goes through anybody', () => {
       let time = 0;
       for (let stop = 1; stop < STOPS.length - 1; stop++) {
         const { eye, balls, walls } = setting(stop, portrait, aspect);
-        life.show(eye.y, stop > 9, stop);
+        life.show(eye.y, stop > 9, stop, 1);
         let [pair, solid] = [0, 0];
         for (let i = 0; i < 25 * 30; i++) {
           life.flee(1 / 30, (time += 1 / 30), eye, calm, balls, walls);
@@ -101,7 +101,7 @@ describe('nobody goes through anybody', () => {
     life.settle(posesFor(false, 1.6), false);
     for (let stop = 1; stop < STOPS.length - 1; stop++) {
       const { eye, balls, walls } = setting(stop, false, 1.6);
-      life.show(eye.y, stop > 9, stop);
+      life.show(eye.y, stop > 9, stop, 1);
       life.flee(0, 4, eye, calm, balls, walls);
       const { pair, solid } = worst(life.swimming(), balls, walls);
       expect.soft(pair, STOPS[stop]).toBeLessThan(0.15);
@@ -135,7 +135,8 @@ describe('the harbour at night', () => {
         return boatRoom(x, z, RIDING, 0.8);
       });
       const { x, z, size } = surfacedOn(portrait, aspect, posesFor(portrait, aspect)[STOPS.length - 1]);
-      const all = [submarineRoom(x, z, size), ...boats];
+      const letter = COURIER(portrait, aspect);
+      const all = [submarineRoom(x, z, size), ...boats, boatRoom(letter.x, letter.z, RIDING, 0.8)];
       all.forEach((a, i) => all.slice(0, i).forEach((b, j) => expect.soft(crowding(a, b).gap, `${i} and ${j}`).toBe(0)));
     });
   }

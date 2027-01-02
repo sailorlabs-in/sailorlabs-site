@@ -4,6 +4,7 @@ import '@fontsource-variable/outfit';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { Shell } from '../components/Shell';
 
 const description =
   'SailorLabs makes BlogForge, EJS Viewer, Vibe Message, RelayFlow and Cyber City Light: blogging, email templates, web push, real-time chat and VS Code themes.';
@@ -22,7 +23,9 @@ export const viewport: Viewport = { themeColor: '#0a66ff', viewportFit: 'cover' 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <Shell>{children}</Shell>
+      </body>
     </html>
   );
 }

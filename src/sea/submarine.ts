@@ -18,12 +18,14 @@ import {
   type Scene,
   ShaderMaterial,
   Vector3,
+  type Vector4,
 } from 'three';
 import { ball, type Face, type Joint, letGo, over, type Part, type Point, rig, smooth, tube, turns } from './rig';
-import { quiet, speckFragment } from './shaders';
+import { LIGHT } from './kit';
+import { speckFragment } from './shaders';
 import { HIDE } from './skins';
 
-const { sin, cos, max, min, exp, abs, sqrt, tanh, PI } = Math;
+const { sin, cos, max, exp, abs, sqrt, tanh, PI } = Math;
 const TURN = 2 * PI;
 const BUBBLES = 34;
 const SIDES = [['A', 1], ['B', -1]] as const;
@@ -48,7 +50,7 @@ const joints: Joint[] = [
   { name: 'body', parent: 'root', at: [0, 0, 0] },
   // The clips only move the hull. The propeller, planes and rudder answer to the way it's steering.
   { name: 'prop', parent: 'body', at: [0, 0, -1.36] },
-  { name: 'bow', parent: 'body', at: [0, -0.2, 0.05] },
+  { name: 'bow', parent: 'body', at: [0, -0.2, 0.5] },
   { name: 'stern', parent: 'body', at: [0, 0, -0.95] },
   { name: 'rudder', parent: 'body', at: [0, 0, -0.95] },
 ];
@@ -88,8 +90,9 @@ function parts(): Part[] {
     return [1, -1].flatMap((t) => outline.map((p, i): Face => [p, outline[(i + 1) % outline.length], middle.map((v, k) => v + thick[k] * t) as Point]));
   };
 
-  return [
-    { faces: between(hull), tint: ORANGE, mood: 1, on: 'body' },
+  // Paint weathers and glass doesn't, so each part says which it is. Below zero, it shines by itself.
+  const made: Part[] = [
+    { faces: between(hull), tint: ORANGE, on: 'body' },
     // A glass dome to look out of
     { faces: between(dome), tint: skyInGlass, on: 'body' },
     { faces: between(seam), tint: SEAM, on: 'body' },
@@ -136,7 +139,7 @@ function parts(): Part[] {
     { faces: tube([LAMP_AT, [0, -0.501, 0.876]], [[0.07, 0.066], [0.064, 0.06]], 12), tint: LAMP, on: 'body' },
     ...SIDES.flatMap(([, s]): Part[] => [
       { faces: plate([[0.2 * s, 0, -0.74], [0.56 * s, 0, -1.04], [0.58 * s, 0, -1.1], [0.55 * s, 0, -1.24], [0.1 * s, 0, -1.2]], [0, 0.04, 0]), tint: RUST, on: 'stern' },
-      { faces: plate([[0.44 * s, -0.2, 0.2], [0.74 * s, -0.31, -0.02], [0.78 * s, -0.325, -0.09], [0.74 * s, -0.315, -0.2], [0.42 * s, -0.2, -0.18]], [0.012 * s, 0.035, 0]), tint: RUST, on: 'bow' },
+      { faces: plate([[0.42 * s, -0.16, 0.68], [0.66 * s, -0.22, 0.54], [0.7 * s, -0.23, 0.48], [0.67 * s, -0.225, 0.4], [0.43 * s, -0.17, 0.4]], [0.012 * s, 0.035, 0]), tint: RUST, on: 'bow' },
       // Portholes, a dark ring round pale glass
       ...[0.34, 0.0, -0.34].flatMap((z): Part[] => {
         const y = 0.09;
@@ -148,6 +151,7 @@ function parts(): Part[] {
       }),
     ]),
   ];
+  return made.map((part) => ({ mood: part.tint === LAMP ? -1 : part.tint === GLASS || part.tint === skyInGlass ? 0 : 1, ...part }));
 }
 
 function clips() {
@@ -163,6 +167,9 @@ function clips() {
     roll: new AnimationClip('roll', roll, [turns('root', roll, (k) => [0, 0, TURN * smooth(k)], 28)]),
   };
 }
+
+/** Which way the lamp points when nothing asks for it: a little down. */
+const AHEAD = new Vector3(0, -sin(0.16), cos(0.16));
 
 const bubbleVertex = /* glsl */ `
 attribute vec4 born; // where, and when
@@ -198,10 +205,10 @@ uniform float uBeam;
 varying float vAlong;
 varying vec3 vNormalView;
 varying vec3 vView;
-${quiet}
+${LIGHT}
 void main() {
   float edge = abs(dot(normalize(vNormalView), normalize(vView)));
-  gl_FragColor = vec4(vec3(1.0, 0.93, 0.68) * edge * edge * pow(1.0 - vAlong, 1.7) * uBeam * (1.0 - 0.9 * hushed()), 1.0);
+  gl_FragColor = vec4(vec3(1.0, 0.93, 0.68) * edge * edge * pow(max(1.0 - vAlong, 0.0), 1.7) * uBeam * (1.0 - 0.9 * calmHere()) * (1.0 - 0.9 * uStanding), 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -216,7 +223,7 @@ export function settle(what: { at: number; rate: number }, to: number, stiff: nu
 
 /** A submarine that goes down with you. It keeps pace while you travel, and signals with its light where you stop. */
 export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) {
-  const { mesh, air, bone } = rig(joints, parts(), shared, 0.75, [HIDE.smooth, 3, 0.12, 0.9]);
+  const { mesh, bone } = rig(joints, parts(), shared, [HIDE.smooth, 3, 0.12, 0.9], true);
   mesh.name = 'Submarine';
   scene.add(mesh);
 
@@ -232,7 +239,7 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
   const born = new BufferAttribute(new Float32Array(BUBBLES * 4).fill(-99), 4);
   const bubbles = new Points(
     new BufferGeometry(),
-    new ShaderMaterial({ vertexShader: bubbleVertex, fragmentShader: speckFragment, defines: { HUSHED: 1 }, uniforms: shared, transparent: true, depthWrite: false, blending: AdditiveBlending }),
+    new ShaderMaterial({ vertexShader: bubbleVertex, fragmentShader: speckFragment, uniforms: shared, transparent: true, depthWrite: false, blending: AdditiveBlending }),
   );
   bubbles.geometry.setAttribute('position', new BufferAttribute(new Float32Array(BUBBLES * 3), 3));
   bubbles.geometry.setAttribute('born', born);
@@ -258,12 +265,13 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
   const steer = new Quaternion();
   const heading = new Euler(0, 0, 0, 'YXZ');
   const tail = new Vector3();
+  /** Which way the lamp really points. It swings, and never jumps. */
+  const [aimed, wanted, unturned] = [new Vector3(0, 0, 1), new Vector3(), new Quaternion()];
   /** Everything that moves it goes through one of these, so it can't start or stop with a jolt. */
-  const [across, high, size, behind, effort, climb, turn, spin] = Array.from({ length: 8 }, () => ({ at: 0, rate: 0 }));
+  const [across, high, size, behind, effort, climb, turn, spin, bow] = Array.from({ length: 9 }, () => ({ at: 0, rate: 0 }));
   let placed = false;
   let stop = -1;
   let sway = 0;
-  let fade = 0.75;
   /** Seconds since it last signalled. */
   let flash = 9;
   let glow = 1;
@@ -283,16 +291,22 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
     parts: [mesh, bubbles],
     /** Middle of the hull. */
     at,
+    /** How much room it needs all round. */
+    /** How hard the propeller is turning, from 0 to 1. */
+    work: () => effort.at,
+    reach: () => 0.16 + 1.37 * mesh.scale.x,
     /** Right round its own keel, unless already at it. */
     tumble() {
       if (!roll.isRunning()) once(roll);
     },
     show(on: boolean) {
       mesh.visible = bubbles.visible = on;
-      if (!on) placed = false;
+      if (on) return;
+      placed = false;
+      (shared.uLamp.value as Vector4).w = 0;
     },
     /** `parked` is the stop being held at, or -1 on the way. `surface` is how high to float when it's up in the air. */
-    step(dt: number, time: number, camera: Camera & { fov: number; aspect: number }, seat: { x: number; y: number; away: number; size: number }, parked: number, depth: number, surface: number | null, look: { x: number; y: number }) {
+    step(dt: number, time: number, camera: Camera & { fov: number; aspect: number }, seat: { x: number; y: number; away: number; size: number; bow?: number; heads?: 1 | -1 }, parked: number, depth: number, surface: number | null, look: { x: number; y: number }, aim: Vector3 | null) {
       const still = dt === 0;
       // In place at once if nobody has seen it yet. After that it glides.
       const fresh = !placed || still;
@@ -321,9 +335,9 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
       side.crossVectors(up, front);
       mesh.quaternion.setFromRotationMatrix(basis.makeBasis(side, up, front));
       // Turning round shows its nose, so it only does that when its next place is on the other side.
-      const facing = glide(turn, seat.x > 0.2 ? -1 : 1, 2.8);
+      const facing = glide(turn, seat.heads ?? (seat.x > 0.2 ? -1 : 1), 2.8);
       const dive = work * 0.38 * tanh(-rising * 0.1);
-      heading.set(dive, facing * (1.04 + 0.08 * work) + sin(time * 0.25) * 0.08 + calm * look.x * 0.1, -facing * work * 0.14);
+      heading.set(dive, facing * (glide(bow, seat.bow ?? 1.04, 2.4) + 0.08 * work) + sin(time * 0.25) * 0.08 + calm * look.x * 0.1, -facing * work * 0.14);
       mesh.quaternion.multiply(steer.setFromEuler(heading));
       sway += dt;
       mesh.position.copy(at);
@@ -348,16 +362,27 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
       // The propeller takes a while to run down.
       bone('prop').rotation.z += dt * glide(spin, 14 + 26 * work, 1.6);
 
-      air.value = surface === null ? 0 : 1;
-      // On a phone the way in goes right behind the words. At the first stop on a wide screen it's well clear of them.
-      const dim = camera.aspect < 0.9 ? 0.95 : parked === 1 ? 0.1 : 0.75;
-      fade += (dim - fade) * (still ? 1 : 1 - exp(-3 * dt));
-      mesh.material.uniforms.uHush.value = fade;
       flash += dt;
       // Two short, one long.
       const lit = still || flash > 1.9 || [0.25, 0.62, 1].some((t, i) => flash > t && flash < t + [0.18, 0.18, 0.6][i]) || flash < 0.12;
-      glow += ((lit ? 1 : 0.06) - glow) * (still ? 1 : 1 - exp(-26 * dt));
-      beam.material.uniforms.uBeam.value = surface === null ? 0.5 * glow * (0.35 + 0.65 * smooth((depth - 6) / 16)) : 0;
+      // Where the lamp is the only light there is, it dips instead of going out.
+      glow += ((lit ? 1 : 0.06 + 0.66 * smooth((depth - 12) / 20)) - glow) * (still ? 1 : 1 - exp(-26 * dt));
+      beam.material.uniforms.uBeam.value = surface === null && Math.abs(seat.x) < 2 ? 0.5 * glow * (0.35 + 0.65 * smooth((depth - 6) / 16)) : 0;
+      // What it falls on lights up too, more the darker it gets.
+      mesh.updateMatrixWorld();
+      tail.set(...LAMP_AT).applyMatrix4(bone('body').matrixWorld);
+      const way = side.copy(AHEAD).transformDirection(bone('body').matrixWorld);
+      wanted.copy(way);
+      if (aim) {
+        // It can't shine back through its own hull.
+        wanted.subVectors(aim, tail).normalize();
+        wanted.addScaledVector(way, Math.max(0, 0.3 - wanted.dot(way))).normalize();
+      }
+      aimed.lerp(wanted, fresh ? 1 : 1 - exp(-3.4 * dt)).normalize();
+      (shared.uLampWay.value as Vector3).copy(aimed);
+      bone('body').getWorldQuaternion(unturned).invert();
+      beam.quaternion.setFromUnitVectors(AHEAD, wanted.copy(aimed).applyQuaternion(unturned));
+      (shared.uLamp.value as Vector4).set(tail.x, tail.y, tail.z, surface === null ? glow * (0.25 + 4.6 * smooth((depth - 4) / 30)) : 0.4 * glow);
       if (!still && surface === null) {
         breath -= dt;
         if (breath < 0) {

@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { PRODUCTS } from '../lib/products';
 import { createRope } from '../lib/rope';
+import { DIVE } from '../sea/places';
 import type { Sea } from '../sea/scene';
+import { Go, useSea } from './sea';
 
 const STOPS = [
   ['top', 'Surface'],
@@ -19,14 +21,16 @@ const RANGE = 24;
  * A sounding line, the way sailors measured depth: a reel, a rope and a lead. The rope really
  * hangs and swings. Under it, a sonar shows the animals that are really nearby.
  */
-export function DepthLine({ sea, still }: { sea: RefObject<Sea | null>; still: boolean }) {
+export function DepthLine({ still }: { still: boolean }) {
+  const pilot = useSea();
   const nav = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const mark = useRef<HTMLDivElement>(null);
   const depth = useRef<HTMLSpanElement>(null);
-  const [current, setCurrent] = useState(0);
+  const { stop: current, label } = useSyncExternalStore(pilot.listen, pilot.now, pilot.now);
 
   useEffect(() => {
+    const { sea } = pilot;
     const line = nav.current!;
     const face = canvas.current!;
     const ctx = face.getContext('2d')!;
@@ -35,16 +39,12 @@ export function DepthLine({ sea, still }: { sea: RefObject<Sea | null>; still: b
     const rope = createRope(26);
     const pointer = { x: -999, y: -999 };
     let [w, h, left, x, top, length] = [0, 0, 0, 0, 0, 0];
-    let [at, frame, last, listened] = [0, 0, 0, 0];
+    let [at, goal, frame, last, listened] = [0, 0, 0, 0, 0];
     let readings: ReturnType<Sea['readings']> | undefined;
     let tint = 1;
 
     const measure = () => {
-      const tops = STOPS.map(([id]) => document.getElementById(id)!.getBoundingClientRect().top);
-      const i = Math.max(0, tops.findLastIndex((y) => y <= 1));
-      const next = tops[i + 1];
-      at = (i + (next === undefined ? 0 : tops[i] / (tops[i] - next))) / (STOPS.length - 1);
-      setCurrent(Math.max(0, tops.findLastIndex((y) => y < window.innerHeight / 2)));
+      goal = pilot.along() / (STOPS.length - 1);
       if (still) draw(0);
     };
     const resize = () => {
@@ -67,7 +67,13 @@ export function DepthLine({ sea, still }: { sea: RefObject<Sea | null>; still: b
       const cx = w - 72;
       const cy = top + length + 82;
       const r = 50;
-      if (w < 180 || h - top - length < (root.dataset.blueprint === undefined ? 170 : 210) || root.dataset.place !== 'under' || !readings) return;
+      if (w < 180 || h - top - length < (root.dataset.blueprint === undefined ? 170 : 210) || root.dataset.place !== 'under' || !readings || sea.current?.place !== DIVE) return;
+      const near = readings.near[0];
+      // A plate behind it, so fish and paper can pass and the words still read.
+      ctx.fillStyle = 'rgb(7 23 58 / 0.86)';
+      ctx.beginPath();
+      ctx.roundRect(cx - r - 8, cy - r - 8, r * 2 + 16, r * 2 + (near ? 58 : 16), 6);
+      ctx.fill();
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, 7);
@@ -107,7 +113,6 @@ export function DepthLine({ sea, still }: { sea: RefObject<Sea | null>; still: b
         ctx.fill();
       }
       ctx.restore();
-      const near = readings.near[0];
       if (!near) return;
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
@@ -118,6 +123,8 @@ export function DepthLine({ sea, still }: { sea: RefObject<Sea | null>; still: b
     }
 
     function draw(dt: number, now = 0) {
+      // Another page can be a long way along, and the rope pays out to it while the camera travels.
+      at += (goal - at) * (still ? 1 : 1 - Math.exp(-(Math.abs(goal - at) > 0.15 ? 4 : 30) * dt));
       const day = (root.dataset.place ?? 'day') === 'day' && root.dataset.blueprint === undefined;
       tint += ((day ? 1 : 0) - tint) * (still ? 1 : 1 - Math.exp(-10 * dt));
       const ink = `rgb(${169 - 158 * tint} ${205 - 174 * tint} ${255 - 180 * tint})`;
@@ -233,6 +240,7 @@ export function DepthLine({ sea, still }: { sea: RefObject<Sea | null>; still: b
     watch.observe(root, { attributes: true, attributeFilter: ['data-place', 'data-sea', 'data-blueprint'] });
     wide.addEventListener('change', begin);
     window.addEventListener('scroll', measure, { passive: true });
+    const forget = pilot.listen(measure);
     window.addEventListener('resize', begin);
     window.addEventListener('pointermove', onPointer, { passive: true });
     return () => {
@@ -240,25 +248,26 @@ export function DepthLine({ sea, still }: { sea: RefObject<Sea | null>; still: b
       watch.disconnect();
       wide.removeEventListener('change', begin);
       window.removeEventListener('scroll', measure);
+      forget();
       window.removeEventListener('resize', begin);
       window.removeEventListener('pointermove', onPointer);
     };
-  }, [sea, still]);
+  }, [pilot, still]);
 
   return (
     <>
       <div className="sounding" aria-hidden="true">
         <canvas ref={canvas} />
         <div className="mark" ref={mark}>
-          <b>{STOPS[current][1]}</b>
+          <b>{label ?? STOPS[current][1]}</b>
           <span ref={depth} />
         </div>
       </div>
       <nav className="line" ref={nav} aria-label="Stops">
-        {STOPS.map(([id, label], i) => (
-          <a key={id} href={`#${id}`} style={{ top: `${(i / (STOPS.length - 1)) * 100}%` }} aria-current={current === i ? 'location' : undefined}>
-            <span>{label}</span>
-          </a>
+        {STOPS.map(([id, name], i) => (
+          <Go key={id} href={`/#${id}`} style={{ top: `${(i / (STOPS.length - 1)) * 100}%` }} aria-current={current === i ? 'location' : undefined}>
+            <span>{name}</span>
+          </Go>
         ))}
       </nav>
     </>

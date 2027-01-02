@@ -4,6 +4,8 @@ export interface Spot {
   to: number;
   /** Seconds it takes to play through, for the part of the page that scrolling animates. */
   plays?: number;
+  /** At least this many seconds to get past its near edge, where there's something to see on the way. */
+  slow?: number;
 }
 
 /** Where one tick goes from here, or null if there's nothing further that way. */
@@ -53,8 +55,8 @@ function scrollsItself(from: EventTarget | null, delta: number) {
   return false;
 }
 
-/** One tick of the wheel, one section. Fingers, the scrollbar and the arrow keys work as they always do. */
-export function scrollByTicks(spotsNow: () => Spot[], on: () => boolean) {
+/** One tick of the wheel, one section. Fingers, the scrollbar and the arrow keys work as they always do. While `busy`, ticks count for nothing. */
+export function scrollByTicks(spotsNow: () => Spot[], on: () => boolean, busy: () => boolean = () => false) {
   const push = createPushes();
   let frame = 0;
   let began = 0;
@@ -94,7 +96,9 @@ export function scrollByTicks(spotsNow: () => Spot[], on: () => boolean) {
     const from = frame && !playing ? window.scrollY : edgeOf(spots, here, way);
     playing = false;
     const screens = Math.abs(next.y - from) / window.innerHeight;
-    glide(from, next.y, Math.min(2.2, 1 + screens * 0.4), ease, () => {
+    // The way is the same in both directions, and it belongs to the spot at its far end.
+    const slow = (way > 0 ? next.spot : spots.find((s) => s.from > next.y + 2))?.slow ?? 0;
+    glide(from, next.y, Math.max(slow, Math.min(2.2, 1 + screens * 0.4)), ease, () => {
       const { plays, to } = next.spot;
       if (way < 0 || !plays) return;
       playing = true;
@@ -107,6 +111,7 @@ export function scrollByTicks(spotsNow: () => Spot[], on: () => boolean) {
     const delta = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? window.innerHeight : 1);
     if (scrollsItself(e.target, delta)) return;
     e.preventDefault();
+    if (busy()) return;
     const { fresh, click } = push(delta, e.timeStamp);
     const moving = frame !== 0 && !playing;
     // On the way somewhere, only a new push counts, and not before it's well under way.
@@ -116,7 +121,7 @@ export function scrollByTicks(spotsNow: () => Spot[], on: () => boolean) {
     const page = e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey) ? 1 : e.key === 'PageUp' || (e.key === ' ' && e.shiftKey) ? -1 : 0;
     if (page && on() && !e.defaultPrevented && !e.ctrlKey && !e.altKey && !e.metaKey && !(e.target instanceof Element && e.target.closest(TYPING))) {
       e.preventDefault();
-      go(page);
+      if (!busy()) go(page);
     } else if (!page) stop();
   };
 
@@ -124,11 +129,15 @@ export function scrollByTicks(spotsNow: () => Spot[], on: () => boolean) {
   window.addEventListener('keydown', onKey);
   window.addEventListener('pointerdown', stop);
   window.addEventListener('touchstart', stop, { passive: true });
-  return () => {
-    stop();
-    window.removeEventListener('wheel', onWheel);
-    window.removeEventListener('keydown', onKey);
-    window.removeEventListener('pointerdown', stop);
-    window.removeEventListener('touchstart', stop);
+  return {
+    stop,
+    dispose() {
+      stop();
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', stop);
+      window.removeEventListener('touchstart', stop);
+    },
   };
 }
+export type Ticks = ReturnType<typeof scrollByTicks>;

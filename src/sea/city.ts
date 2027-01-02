@@ -13,7 +13,7 @@ import {
   type Scene,
 } from 'three';
 import type { Range } from './life';
-import { noise, plan, quiet, water } from './shaders';
+import { LIGHT } from './kit';
 
 /** The colours a theme lends the city: its editor background, then three of its bracket colours. */
 export type Look = readonly [body: string, a: string, b: string, c: string];
@@ -41,21 +41,17 @@ void main() {
 }`;
 
 const towerFragment = /* glsl */ `
-uniform vec3 uEye;
-uniform float uTime;
 uniform vec3 uBody;
 uniform vec3 uA;
 uniform vec3 uB;
 uniform vec3 uC;
+uniform float uHere; // 1 at the city's own stop. From anywhere else it's only a glow in the murk
 varying vec3 vWorld;
 varying vec3 vFace;
 varying vec3 vSpot;
 varying vec2 vWall;
 varying float vOwn;
-${noise}
-${water}
-${quiet}
-${plan}
+${LIGHT}
 vec3 lamp(float n) { return n < 0.4 ? uA : n < 0.75 ? uB : uC; }
 void main() {
   vec3 look = vWorld - uEye;
@@ -65,8 +61,9 @@ void main() {
   float blur = max(length(fwidth(wall)), 0.001);
   bool roof = abs(vFace.y) > 0.5;
 
-  float lit = 0.34 + 0.3 * max(vFace.z, 0.0) + 0.16 * abs(vFace.x);
-  vec3 c = uBody * lit + uWaterMid * 0.12;
+  // Weed and lime have got into the walls.
+  vec3 stone = gouache(uBody * 1.6 + 0.02, vec3(wall + vOwn * 40.0, 0.0), 0.7);
+  vec3 c = lit(stone, vFace, 1.0, 0.0, vWorld);
   vec3 glow = vec3(0.0);
   float mine = fract(vOwn * 7.31);
 
@@ -78,8 +75,9 @@ void main() {
     float on = step(0.52, hash(cell + vOwn * 91.0));
     on *= 0.75 + 0.25 * sin(uTime * (0.5 + 3.0 * hash(cell.yx + vOwn)) + 40.0 * hash(cell));
     float shape = smoothstep(0.16, 0.24, at.x) * smoothstep(0.16, 0.24, 1.0 - at.x) * smoothstep(0.2, 0.3, at.y) * smoothstep(0.2, 0.3, 1.0 - at.y);
-    float seen = 1.0 - smoothstep(0.08, 0.3, blur);
-    glow += lamp(hash(vec2(floor(cell.y / 3.0), vOwn * 13.0))) * mix(0.12, on * shape * 0.85, seen);
+    // Gone well before a window is as small as a pixel, or they'd break into noise.
+    float seen = 1.0 - smoothstep(0.05, 0.15, blur);
+    glow += lamp(hash(vec2(floor(cell.y / 3.0), vOwn * 13.0))) * mix(0.15, on * shape * 0.85, seen);
 
     // Some walls carry a screen, with lines of code running up it.
     if (mine > 0.52 && vFace.z > 0.5) {
@@ -93,7 +91,7 @@ void main() {
         float inWord = fract((q.x - indent) / 0.34);
         float ends = indent + 0.5 + hash(vec2(row, vOwn + 3.0)) * board.x * 0.7;
         float dash = step(indent, q.x) * step(q.x, ends) * step(inWord, 0.45 + 0.45 * hash(vec2(word, row))) * smoothstep(0.2, 0.35, fract(line)) * smoothstep(0.2, 0.35, 1.0 - fract(line));
-        c = uBody * 0.75;
+        c *= 0.75;
         glow = lamp(hash(vec2(word, row + vOwn))) * mix(0.3, dash, 1.0 - smoothstep(0.05, 0.16, blur)) * 1.35;
       }
     }
@@ -105,15 +103,12 @@ void main() {
   float rim = roof ? 1.0 : 1.0 - smoothstep(0.05, 0.05 + max(blur * 1.2, 0.04), vWall.y - wall.y);
   glow += lamp(mine) * rim * (roof ? 0.16 : 1.0);
 
-  // The lights go down behind the words.
-  float hush = 1.0 - 0.9 * hushed();
-  c = mix(waterAt(look / dist), c, clarity(dist) * mix(0.35, 1.0, hush));
-  // Its own light carries further through the water than the daylight does.
-  c += glow * exp(-dist * 0.034) * hush;
   vec2 line = smoothstep(vec2(0.0), vec2(blur * 1.5), edge);
   float drawn = 1.0 - min(line.x, line.y);
   if (!roof) drawn = max(drawn, 0.4 * (1.0 - smoothstep(0.0, blur * 1.4, abs(fract(wall.y / 0.92) - 0.5) * 0.92)) * (1.0 - smoothstep(0.1, 0.4, blur)));
-  gl_FragColor = vec4(planned(c, drawn * (0.4 + 0.6 * hush), dist), 1.0);
+  gl_FragColor = sea(c, glow * exp(-max(dist - 16.0, 0.0) * 0.03), vWorld, drawn);
+  look /= dist;
+  if (uPlan <= 0.0) gl_FragColor.rgb = mix(calmed(waterAt(look), look), gl_FragColor.rgb, uHere);
   #include <colorspace_fragment>
 }`;
 
@@ -125,13 +120,14 @@ uniform float uPixels;
 uniform vec3 uA;
 uniform vec3 uB;
 uniform vec3 uEye;
+uniform float uHere;
 varying vec3 vGlow;
 void main() {
   float run = mod(lane.z + uTime * lane.w, 76.0) - 38.0;
   vec3 at = along > 0.5 ? vec3(run, lane.y, lane.x) : vec3(lane.x, lane.y, run * 0.6 - 30.0);
   at.y += sin(uTime * 0.8 + lane.z) * 0.12;
   float dist = distance(at, uEye);
-  vGlow = (lane.w > 0.0 ? uA : uB) * exp(-dist * 0.03) * (1.0 - smoothstep(30.0, 38.0, abs(run)));
+  vGlow = (lane.w > 0.0 ? uA : uB) * exp(-dist * 0.03) * (1.0 - smoothstep(30.0, 38.0, abs(run))) * uHere;
   vec4 view = viewMatrix * vec4(at, 1.0);
   gl_Position = projectionMatrix * view;
   gl_PointSize = uPixels * 0.32 / max(-view.z, 1.0);
@@ -139,16 +135,17 @@ void main() {
 
 const trafficFragment = /* glsl */ `
 varying vec3 vGlow;
+${LIGHT}
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
   float core = 1.0 - smoothstep(0.0, 0.35, r);
-  gl_FragColor = vec4(vGlow * (core * 1.6 + pow(max(1.0 - r, 0.0), 2.0) * 0.6), 1.0);
+  gl_FragColor = vec4(vGlow * (core * 1.6 + pow(max(1.0 - r, 0.0), 2.0) * 0.6) * (1.0 - 0.95 * calmHere()), 1.0);
   #include <colorspace_fragment>
 }`;
 
 /** A city standing on the seabed, lit in whichever theme is picked on the page. */
 export function createCity(scene: Scene, shared: Record<string, IUniform>, floor: number, look: Look, small: boolean) {
-  const colours = { uBody: { value: new Color(look[0]) }, uA: { value: new Color(look[1]) }, uB: { value: new Color(look[2]) }, uC: { value: new Color(look[3]) } };
+  const colours = { uBody: { value: new Color(look[0]) }, uA: { value: new Color(look[1]) }, uB: { value: new Color(look[2]) }, uC: { value: new Color(look[3]) }, uHere: { value: 1 } };
   const wanted = look.map((hex) => new Color(hex));
   let worn = look;
 
@@ -227,6 +224,8 @@ export function createCity(scene: Scene, shared: Record<string, IUniform>, floor
   return {
     all,
     towers,
+    /** The colour of its glow from far off. */
+    shine: (into: Color) => into.copy(colours.uA.value).lerp(colours.uB.value, 0.5),
     /** Lowers any tower that would stand in the water somebody swims in. */
     clear(ranges: readonly Range[]) {
       const base = floor - 0.8;
@@ -252,8 +251,9 @@ export function createCity(scene: Scene, shared: Record<string, IUniform>, floor
       next.forEach((hex, i) => wanted[i].set(hex));
     },
     /** Lets the lights change over rather than switch. */
-    step(dt: number, still: boolean) {
+    step(dt: number, still: boolean, here: number) {
       const k = still ? 1 : 1 - Math.exp(-3.2 * dt);
+      colours.uHere.value = 0.05 + 0.95 * here;
       [colours.uBody, colours.uA, colours.uB, colours.uC].forEach((u, i) => u.value.lerp(wanted[i], k));
     },
     dispose() {

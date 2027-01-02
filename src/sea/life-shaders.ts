@@ -1,4 +1,5 @@
-import { noise, plan, quiet, water } from './shaders';
+import { coats } from './coats';
+import { LIGHT } from './kit';
 import { skins } from './skins';
 
 /** One shader for everything that swims, flies or leaps. MOVE picks how. */
@@ -15,6 +16,7 @@ uniform float uTime;
 uniform vec3 uCentre;
 uniform vec3 uCircle; // how far across, speed, how far back. For a leap: across, seconds between two, towards you
 uniform vec3 uSwim; // size, beat, sweep
+uniform float uFlash; // how far a school rolls, one after another, to flash its silver sides
 #if MOVE == ${LEAP}
   uniform float uHigh; // how far out of the water
 #else
@@ -61,7 +63,11 @@ void main() {
   #endif
   vec3 side = normalize(cross(ahead, vec3(0.0, 1.0, 0.0)));
   vec3 up = cross(side, ahead);
-  #if MOVE == ${FLAP}
+  #if MOVE == ${FISH}
+    float turn = sin(uTime * 0.7 - dot(seed.yzw, vec3(0.9, 0.4, 0.5)));
+    up = normalize(up + side * uFlash * turn * turn * turn * turn * turn);
+    side = normalize(cross(ahead, up));
+  #elif MOVE == ${FLAP}
     // Lean into the turn.
     up = normalize(up - side * 0.35 * sign(uCircle.y));
     side = normalize(cross(ahead, up));
@@ -76,37 +82,28 @@ void main() {
 }`;
 
 export const animalFragment = /* glsl */ `
-uniform vec3 uEye;
-uniform vec3 uInk;
-uniform vec4 uMark; // stripes: how many, how strong; pale belly; dark wing tips
 uniform vec3 uGaze; // where the eye is, and its size
-uniform float uAir; // 1 above water
-uniform float uHush; // how far it fades beside the words
-uniform float uTime;
+uniform float uThin; // how much light comes through it
 varying vec3 vWorld;
 varying vec3 vBary;
 varying vec3 vTint;
 varying vec3 vBody;
 varying vec3 vNormal;
-${noise}
+${LIGHT}
 ${skins}
-${water}
-${quiet}
-${plan}
+${coats}
 void main() {
   vec3 look = vWorld - uEye;
   float dist = length(look);
+  look /= dist;
   vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   if (dot(n, look) > 0.0) n = -n;
   // Round where the body is round. The flat side only says which way is out.
   vec3 soft = normalize(vNormal);
   n = normalize(dot(soft, n) < 0.0 ? -soft : soft);
 
-  vec3 skin = vTint;
-  float stripe = smoothstep(0.05, 0.4, sin(vBody.x * uMark.x + vBody.y * 1.6 + 0.6));
-  skin = mix(skin, uInk, stripe * uMark.y);
-  skin = mix(skin, vec3(0.96), smoothstep(0.02, -0.2, vBody.y) * uMark.z);
-  skin = mix(skin, uInk, smoothstep(0.95, 1.2, abs(vBody.z)) * uMark.w);
+  vec3 own;
+  vec3 skin = coat(vBody, vTint, own);
 
   // Detail goes before it gets smaller than a pixel, so nothing shimmers in the distance.
   float detail = uHide.z * (1.0 - smoothstep(0.22, 0.75, length(fwidth(vBody)) * uHide.y * (uHide.x < 0.5 ? 1.0 : 1.6)));
@@ -117,23 +114,24 @@ void main() {
   float high = detail > 0.01 ? relief(vBody) : 0.6;
   skin *= mix(1.0, 0.62 + 0.62 * high, detail);
   skin *= 1.0 - isFish * 0.45 * smoothstep(0.035, 0.0, abs(vBody.x - gill)) * step(abs(vBody.y - uGaze.y), 0.24) * step(0.02, abs(vBody.z));
+  skin = gouache(skin, vBody + vTint * 7.0, 2.4);
   n = embossed(n, vWorld, high * 0.03, detail);
 
-  float lit = smoothstep(-0.7, 0.9, n.y + 0.25 * n.x);
-  vec3 shade = mix(uWaterTop * 0.9 + 0.14, vec3(0.6, 0.72, 0.9), uAir);
-  vec3 c = skin * mix(shade, vec3(1.0), lit);
-  float sunk = 1.0 - uAir;
-  if (sunk > 0.5 && n.y > -0.15 && dist < 24.0) c += (skin * 0.75 + 0.06) * vec3(0.62, 0.85, 1.0) * caustics(vWorld, uTime) * (n.y + 0.15) * 0.8;
-  c += shine(n, look / dist, uHide.w) * mix(1.0, 0.5, uAir);
-  // Light coming through the water behind, round the edge.
-  c += (uWaterTop + 0.06) * pow(1.0 - max(dot(n, -look / dist), 0.0), 3.0) * 0.4 * sunk;
-
+  float fin = isFish * (1.0 - smoothstep(0.006, 0.03, abs(vBody.z)));
+  // Animals get a little more light than the water has left, or they would be nothing but shapes in it.
+  float down = max(0.0, -vWorld.y * uFlip);
+  vec3 c = lightOn(skin, n, mix(0.72, 1.0, high), max(uThin, fin * 0.8), vWorld, daylight(down) * 1.25 + mix(vec3(0.07, 0.06, 0.05), vec3(0.1, 0.12, 0.13), uNight) * smoothstep(0.0, 8.0, down));
+  c += wet(n, look, uHide.w, vWorld);
   float eye = distance(vBody.xy, uGaze.xy) / max(uGaze.z, 0.001);
-  c = mix(c, vec3(0.95), (1.0 - smoothstep(1.35, 1.6, eye)) * step(0.001, uGaze.z));
-  c = mix(c, vec3(0.02, 0.03, 0.08), (1.0 - smoothstep(0.85, 1.05, eye)) * step(0.001, uGaze.z));
+  float hasEye = step(0.001, uGaze.z);
+  vec3 day = daylight(max(0.0, -vWorld.y)) + lampAt(vWorld, n, 0.0);
+  // A dark rim, a ring of gold that catches the light from above, and a wide black pupil.
+  c = mix(c, vec3(0.05, 0.05, 0.055) * day, (1.0 - smoothstep(1.55, 1.8, eye)) * hasEye * 0.7);
+  c = mix(c, mix(vec3(0.44, 0.30, 0.10), vec3(0.94, 0.86, 0.60), smoothstep(-1.0, 1.2, (vBody.y - uGaze.y) / max(uGaze.z, 0.001))) * day * 0.95, (1.0 - smoothstep(1.35, 1.5, eye)) * hasEye);
+  c = mix(c, vec3(0.012, 0.016, 0.03) * day, (1.0 - smoothstep(0.85, 1.05, eye)) * hasEye);
+  c += day * (1.0 - smoothstep(0.16, 0.34, distance(vBody.xy, uGaze.xy + uGaze.z * vec2(0.28, 0.36)) / max(uGaze.z, 0.001))) * hasEye;
 
-  c = mix(waterAt(look / dist), c, mix(clarity(dist) * (1.0 - uHush * hushed()), 1.0, uAir));
-  gl_FragColor = vec4(planned(c, edges(vBary) * (1.0 - 0.6 * hushed()) * exp(-dist * 0.05), dist), 1.0);
+  gl_FragColor = sea(c, own, vWorld, edges(vBary) * exp(-dist * 0.05));
   #include <colorspace_fragment>
 }`;
 
@@ -166,51 +164,23 @@ void main() {
 }`;
 
 export const jellyFragment = /* glsl */ `
-uniform vec3 uEye;
 varying vec3 vWorld;
 varying vec3 vTint;
 varying float vTrail;
-${water}
-${quiet}
+${LIGHT}
 void main() {
   vec3 look = vWorld - uEye;
   float dist = length(look);
   vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   float rim = 1.0 - abs(dot(n, look / dist));
-  float glow = mix(0.22 + 0.75 * rim * rim, 0.4 * exp(-vTrail * 0.9), step(0.03, vTrail));
-  gl_FragColor = vec4(vTint * glow * clarity(dist) * 1.25 * (1.0 - 0.95 * hushed()), 1.0);
+  float glow = mix(0.1 + 0.6 * rim * rim, 0.26 * exp(-vTrail * 0.9), step(0.03, vTrail));
+  // Daylight shows in them as much as their own light does.
+  vec3 c = vTint * glow * (0.5 + 0.9 * daylight(max(0.0, -vWorld.y)));
+  // And a lamp that comes near fills them with light, the way fog is filled.
+  c += vTint * lampAt(vWorld, n, 1.0) * (0.22 + 0.5 * rim) * exp(-vTrail * 0.5);
+  // One that drifts past the glass is too close to see, rather than all there is to see.
+  gl_FragColor = vec4(c * exp(-dist * uMurk * 1.1) * smoothstep(1.2, 4.5, dist) * (1.0 - 0.95 * calmHere()), 1.0);
   #include <colorspace_fragment>
-}`;
-
-/** Anything rooted to the seabed. Tips sway, feet don't. */
-export const plantVertex = /* glsl */ `
-attribute vec3 bary;
-attribute vec4 root; // where it stands, and its size
-attribute vec3 tint;
-uniform float uTime;
-uniform vec2 uSway; // how far, how fast
-varying vec3 vWorld;
-varying vec3 vBary;
-varying vec3 vTint;
-varying vec3 vBody;
-varying vec3 vNormal;
-void main() {
-  float turn = root.x * 7.3 + root.z * 3.1;
-  vec3 p = position;
-  mat2 spin = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
-  p.xz = spin * p.xz;
-  p *= root.w;
-  vNormal = normal;
-  vNormal.xz = spin * vNormal.xz;
-  float high = max(position.y, 0.0);
-  float push = sin(uTime * uSway.y + root.x + root.z * 0.6 - high * 3.5) * 0.7 + sin(uTime * uSway.y * 0.43 + root.z) * 0.6;
-  p.x += push * high * high * uSway.x * root.w;
-  p.z += push * high * uSway.x * root.w * 0.3;
-  vWorld = root.xyz + p;
-  vBary = bary;
-  vTint = tint * (0.55 + 0.45 * smoothstep(-0.1, 0.8, position.y));
-  vBody = position;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
 }`;
 
 export const bedVertex = /* glsl */ `
@@ -223,33 +193,37 @@ void main() {
 }`;
 
 export const bedFragment = /* glsl */ `
-uniform vec3 uEye;
-uniform float uTime;
 varying vec3 vWorld;
 varying vec3 vNormal;
-${noise}
-${water}
-${quiet}
-${plan}
+uniform sampler2D uFeet; // how much light gets down between what stands on the sand
+uniform vec4 uFeetAt;
+${LIGHT}
 ${skins}
 void main() {
   vec3 look = vWorld - uEye;
   float dist = length(look);
   vec2 p = vWorld.xz;
-  float ripple = sin(p.y * 5.0 + noise(p * 0.7) * 7.0) * 0.5 + 0.5;
-  // Ridges near by, and grains up close.
-  float near = 1.0 - smoothstep(9.0, 24.0, dist);
-  float grain = near > 0.01 ? noise(p * 26.0) * 0.6 + noise(p * 61.0) * 0.4 : 0.5;
-  vec3 n = embossed(normalize(vNormal), vWorld, ripple * 0.05 + grain * 0.012, near);
-  vec3 sand = mix(vec3(0.30, 0.44, 0.66), vec3(0.50, 0.63, 0.80), 0.35 * ripple + 0.65 * noise(p * 1.7));
-  sand *= 1.0 + (grain - 0.5) * 0.3 * near;
-  if (near > 0.01) sand *= 1.0 - 0.35 * smoothstep(0.8, 0.86, noise(p * 7.0 + 31.0)) * near;
-  // Light from the surface, bent into a moving net.
-  float a = abs(noise(p * 0.9 + uTime * 0.16) - 0.5);
-  float b = abs(noise(p * 1.1 - uTime * 0.13 + 7.0) - 0.5);
-  float net = smoothstep(0.09, 0.0, a) + smoothstep(0.09, 0.0, b);
-  vec3 c = sand * (0.28 + 0.54 * n.y + 0.16 * n.x) + vec3(0.2, 0.42, 0.62) * net * 0.45;
-  c = mix(waterAt(look / dist), c, clarity(dist) * (1.0 - smoothstep(26.0, 40.0, dist)) * (1.0 - 0.72 * hushed()));
-  gl_FragColor = vec4(planned(c, max(ruled(vWorld.y, 0.12), 0.3 * max(ruled(p.x, 2.0), ruled(p.y, 2.0))), dist), 1.0);
+  float open = texture2D(uFeet, (p - uFeetAt.xy) * uFeetAt.zw).r;
+  float pixel = length(fwidth(p));
+  // Ripples the current has laid down, in bands that fork and join.
+  float bend = noise(p * 0.32) * 5.0 + noise(p * 1.1 + 9.0) * 1.3;
+  float ridge = 0.5 + 0.5 * sin(p.y * 4.6 + p.x * 0.9 + bend);
+  ridge = pow(ridge, 1.5) * (0.45 + 0.55 * smoothstep(0.25, 0.6, noise(p * 0.17 + 40.0)));
+  float near = 1.0 - smoothstep(0.012, 0.07, pixel);
+  float far = 1.0 - smoothstep(0.1, 0.5, pixel);
+  float grain = noise(p * 26.0) * 0.6 + noise(p * 61.0) * 0.4;
+  float drift = noise(p * 0.45 + 3.0) * 0.6 + grain * 0.4;
+  vec3 sand = mix(vec3(0.5, 0.40, 0.27), vec3(0.86, 0.75, 0.55), smoothstep(0.15, 0.85, drift * 0.55 + ridge * 0.45));
+  #ifndef PLAIN
+  // Broken shell, darker grit that gathers in the troughs, and a film of algae here and there.
+  sand = mix(sand, vec3(0.30, 0.25, 0.20), smoothstep(0.62, 0.86, noise(p * 7.0 + 31.0)) * (1.0 - ridge) * 0.55 * far);
+  sand = mix(sand, vec3(0.93, 0.89, 0.8), smoothstep(0.84, 0.9, noise(p * 19.0 + 77.0)) * near * 0.8);
+  sand = mix(sand, vec3(0.44, 0.45, 0.24), smoothstep(0.55, 0.85, noise(p * 0.6 + 90.0)) * 0.35);
+  sand = gouache(sand, vec3(p.x, 0.0, p.y), 1.3);
+  #endif
+  sand *= 1.0 + (grain - 0.5) * 0.34 * near;
+  vec3 n = embossed(normalize(vNormal), vWorld, ridge * 0.1 * far + grain * 0.014 * near, 1.0);
+  vec3 c = lit(sand * (0.35 + 0.65 * open), n, (0.55 + 0.45 * ridge) * open, 0.0, vWorld);
+  gl_FragColor = sea(c, vWorld, max(ruled(vWorld.y, 0.12), 0.3 * max(ruled(p.x, 2.0), ruled(p.y, 2.0))));
   #include <colorspace_fragment>
 }`;

@@ -1,7 +1,7 @@
 /** How deep the seabed lies. */
 export const BED = -46.8;
 /** The sheet of sand: its size, how many squares it's cut into, and how far back its middle is. */
-export const SAND = { wide: 90, deep: 60, across: 70, back: 50, z: -16 };
+export const SAND = { wide: 144, deep: 72, across: 112, back: 60, z: -14 };
 
 /** The octopus's patch, and how much room its arms need. */
 export const DEN = { x: -4.6, z: 3.4, room: 2.7 };

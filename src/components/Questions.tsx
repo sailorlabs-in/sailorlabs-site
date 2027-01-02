@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useRef } from 'react';
 import { QUESTIONS } from '../lib/questions';
+import { Out } from './Out';
 
 /** `onOpen` gets the open question, or -1. The octopus next door reacts to it. */
 export function Questions({ onOpen }: { onOpen: (question: number) => void }) {
@@ -36,9 +37,9 @@ export function Questions({ onOpen }: { onOpen: (question: number) => void }) {
               <summary>{q.asks}</summary>
               <p>{q.answer}</p>
               {q.links.map((l) => (
-                <a key={l.url} href={l.url}>
+                <Out key={l.url} href={l.url}>
                   {l.label}
-                </a>
+                </Out>
               ))}
             </details>
           ))}

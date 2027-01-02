@@ -68,7 +68,7 @@ export const PRODUCTS: Product[] = [
       'Search the posts, or narrow them with filters',
       'Remove comments left on your own posts',
     ],
-    madeWith: 'Next.js, MongoDB and Firebase',
+    madeWith: 'Next.js and MongoDB',
     links: [
       { label: 'Browse the blogs', url: 'https://blogforge.in/blogs' },
       { label: 'Source', url: `${GITHUB}/blogforge` },
@@ -179,22 +179,25 @@ export const PRODUCTS: Product[] = [
       { name: 'Dark', shot: cityDark, look: ['#262335', '#ff7edb', '#36f9f6', '#ffd875'] },
       { name: 'Light', shot: cityLight, look: ['#fdfcff', '#c21d93', '#007b99', '#a86a00'] },
     ],
-    links: [],
+    links: [{ label: 'VS Code Marketplace', url: 'https://marketplace.visualstudio.com/items?itemName=sailorlabs.cyber-city-light' }],
   },
 ];
 
-export const PROJECTS: { name: string; does: string; links: Link[] }[] = [
+export const PROJECTS: { id: string; name: string; does: string; links: Link[] }[] = [
   {
+    id: 'sailboard',
     name: 'Sailboard',
     does: 'A shared whiteboard for engineers, where notes and diagrams sit side by side and everyone’s cursor moves across the canvas. Each project holds several boards, and you decide who may edit and who may only watch.',
     links: [{ label: 'Source', url: `${GITHUB}/sailboard` }],
   },
   {
+    id: 'worktimetracker',
     name: 'Work Time Tracker',
     does: 'Punch in, punch out, and export the report to PDF or Excel. It keeps working offline, and should you forget to stop the clock, it asks when you really finished.',
     links: [{ label: 'Source', url: `${GITHUB}/work-time-tracker-next` }],
   },
   {
+    id: 'spiritedscore',
     name: 'Spirited Score',
     does: 'Anime reviews that readers can add to and discuss.',
     links: [
@@ -202,4 +205,17 @@ export const PROJECTS: { name: string; does: string; links: Link[] }[] = [
       { label: 'Source', url: `${GITHUB}/spritedscore` },
     ],
   },
+  {
+    id: 'keyboardtester',
+    name: 'Keyboard Tester',
+    does: 'A browser test for tenkeyless keyboards, made for larger screens. Click to begin, press several keys together to check for ghosting, and each key keeps a border once it has answered. Function keys stay quiet while it listens, and a single button clears the board.',
+    links: [
+      { label: 'Open', url: 'https://keyboardtester.vercel.app' },
+      { label: 'Source', url: `${GITHUB}/keyboard-tester` },
+    ],
+  },
 ];
+
+/** The product whose themes the city wears, and those themes. */
+export const THEMED = PRODUCTS.findIndex((p) => p.themes);
+export const THEMES = PRODUCTS[THEMED].themes!;

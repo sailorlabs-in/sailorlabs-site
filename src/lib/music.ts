@@ -1,3 +1,5 @@
+import { createSurroundings, type Heard } from './surroundings';
+
 /**
  * The music under the site. There is no recording: it's written here and played live by the
  * browser, a little different every time, so nobody else owns any of it.
@@ -74,25 +76,6 @@ function room(ctx: BaseAudioContext, from: AudioNode, to: AudioNode) {
   }
 }
 
-/** Waves, from filtered noise that swells and falls back. */
-function waves(ctx: BaseAudioContext, out: AudioNode) {
-  const length = ctx.sampleRate * 7;
-  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  let level = 0;
-  for (let i = 0; i < length; i++) data[i] = (level = (level + 0.02 * (Math.random() * 2 - 1)) / 1.02) * 3.5;
-  // Blend the tail into the head so the loop has no click.
-  const fade = ctx.sampleRate / 2;
-  for (let i = 0; i < fade; i++) data[length - fade + i] = data[length - fade + i] * (1 - i / fade) + data[i] * (i / fade);
-  const noise = new AudioBufferSourceNode(ctx, { buffer, loop: true, loopStart: 0.5 });
-  const swell = new GainNode(ctx, { gain: 0.09 });
-  const tide = new OscillatorNode(ctx, { frequency: 0.09 });
-  noise.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 480 })).connect(swell).connect(out);
-  tide.connect(new GainNode(ctx, { gain: 0.055 })).connect(swell.gain);
-  noise.start();
-  tide.start();
-}
-
 /** Sets up the instruments and returns a way to play one phrase at a time. */
 export function createEnsemble(ctx: BaseAudioContext, out: AudioNode) {
   const dry = new GainNode(ctx, { gain: 0.75 });
@@ -108,7 +91,6 @@ export function createEnsemble(ctx: BaseAudioContext, out: AudioNode) {
   echo.connect(again).connect(echo);
   echo.connect(dry);
   muffle.connect(calm).connect(out);
-  waves(ctx, out);
 
   function pad(pitch: number, from: number, side: number) {
     const tone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 420, Q: 0.4 });
@@ -163,16 +145,23 @@ export function createEnsemble(ctx: BaseAudioContext, out: AudioNode) {
     }
   }
 
+  let closed = -99;
   return {
+    /** For what else is heard in the same water. */
+    dry,
     play(number: number, from: number, random?: () => number) {
       const chord = CHORDS[number % CHORDS.length];
       low(chord.root, from);
       chord.held.forEach((pitch, i) => pad(pitch, from + i * 0.35, (i - 1.5) * 0.4));
       for (const note of writePhrase(number, random)) strike(note, from);
     },
-    /** Water takes the brightness off. 0 is the surface, 1 the seabed. */
-    sink(depth: number) {
-      muffle.frequency.setTargetAtTime(5200 - 3900 * Math.min(1, Math.max(0, depth)) ** 0.6, ctx.currentTime, 0.8);
+    /** Water takes the brightness off. `depth` is 0 at the surface and 1 at the seabed. */
+    sink(depth: number, wet: boolean) {
+      if (wet === closed < 0) closed = wet ? ctx.currentTime : -99;
+      // It closes in all at once as you go under, like ears filling, and clears a little as you get used to it.
+      const shut = wet ? 0.82 * Math.exp(-Math.max(0, ctx.currentTime - closed - 0.5) / 1.3) : 0;
+      const open = wet ? 3600 - 2300 * Math.min(1, Math.max(0, depth)) ** 0.6 : 5200;
+      muffle.frequency.setTargetAtTime(open * (1 - shut), ctx.currentTime, shut > 0.6 ? 0.1 : 0.5);
     },
   };
 }
@@ -187,6 +176,7 @@ export function createMusic(heardNow: (heard: boolean) => void) {
   let ctx: AudioContext | null = null;
   let volume: GainNode | null = null;
   let ensemble: ReturnType<typeof createEnsemble> | null = null;
+  let sea: ReturnType<typeof createSurroundings> | null = null;
   let on = false;
   let number = 0;
   let next = 0;
@@ -226,13 +216,19 @@ export function createMusic(heardNow: (heard: boolean) => void) {
         volume = new GainNode(ctx, { gain: 0 });
         volume.connect(ctx.destination);
         ensemble = createEnsemble(ctx, volume);
+        sea = createSurroundings(ctx, volume, ensemble.dry);
         timer = setInterval(queue, 1000);
         document.addEventListener('visibilitychange', follow);
       }
       if (!on) heardNow(false);
       follow();
     },
-    sink: (depth: number) => ensemble?.sink(depth),
+    /** Where you are by now. The music goes on through all of it. */
+    follow(heard: Heard) {
+      if (ctx?.state !== 'running') return;
+      ensemble?.sink(-heard.high / 42, heard.high < 0);
+      sea?.step(ctx.currentTime, heard);
+    },
     dispose() {
       clearInterval(timer);
       clearTimeout(quiet);

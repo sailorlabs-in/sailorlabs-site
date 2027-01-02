@@ -1,4 +1,5 @@
 import { OFFERS } from '../lib/offers';
+import { Out } from './Out';
 
 /** What SailorLabs provides. The scene floats a small model in each .charm. */
 export function Provide() {
@@ -19,9 +20,9 @@ export function Provide() {
                 <p>{o.does}</p>
                 <div className="links">
                   {o.see.map((l) => (
-                    <a key={l.url} href={l.url}>
+                    <Out key={l.url} href={l.url}>
                       {l.label}
-                    </a>
+                    </Out>
                   ))}
                 </div>
               </div>

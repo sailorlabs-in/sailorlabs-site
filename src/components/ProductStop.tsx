@@ -1,6 +1,9 @@
 import Image from 'next/image';
 import type { Product } from '../lib/products';
+import { pageOf } from '../lib/studies';
 import { CopyButton } from './CopyButton';
+import { Out } from './Out';
+import { Go } from './sea';
 
 interface Props {
   product: Product;
@@ -51,21 +54,26 @@ export function ProductStop({ product: p, theme = 0, onTheme }: Props) {
             </div>
           )}
           <div className="links">
-            <a className="button" href={p.url}>
+            <Out className="button" href={p.url}>
               {p.action ?? `Open ${p.name}`}
-            </a>
+            </Out>
+            <Go href={pageOf(p.id)} aria-label={`How it is made, ${p.name}`}>
+              How it is made
+            </Go>
             {p.links.map((l) => (
-              <a key={l.url} href={l.url} aria-label={`${l.label}, ${p.name}`}>
+              <Out key={l.url} href={l.url} aria-label={`${l.label}, ${p.name}`}>
                 {l.label}
-              </a>
+              </Out>
             ))}
           </div>
           <p className="access">{p.access}</p>
         </div>
         {/* The scene hangs its paper sheet over this space. Without WebGL the picture itself shows. */}
-        <a className="slot" href={p.url} style={{ '--aspect': shot.width / shot.height } as React.CSSProperties}>
+        <Out className="slot" href={p.url} style={{ '--aspect': shot.width / shot.height } as React.CSSProperties}>
           <Image src={shot} alt={p.alt} unoptimized />
-        </a>
+        </Out>
+        {/* Kept empty for the submarine, so it never parks on the words or the picture. */}
+        <div className="room" aria-hidden="true" />
       </div>
     </section>
   );
