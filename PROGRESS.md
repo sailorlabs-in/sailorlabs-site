@@ -18,6 +18,10 @@ What this is: the rebuild asked for on 2 January 2027, on the branch `deeper-sea
    Each product has an arrangement of its own, with a real empty space (`.room`) where the submarine parks. Papers pass behind the sheets. Boat names push each other apart.
    The instruments have a backing, and the year looks after itself.
 
+2. **One sea.** The canvas, header, settings, music, depth line and submarine are in the root layout (`Shell.tsx`), and `src/lib/pilot.ts` joins pages to the scene. Each product's
+   model waits 34 m past its sheet; smaller works stand on the sand. A trip takes 1.6 to 2.3 s, and its words are in at about 1.05 s. `scene.ts` is split into moment, surface,
+   held, specks, models, places, trip and quality. A lost graphics card comes back. `study.ts` and `Stage.tsx` are gone.
+
 ## What the forest does that the sea did not
 
 - Distance by tone: near things dark and sharp, far ones pale and soft, in five or six planes. The sea had one blue from front to back.
@@ -28,11 +32,16 @@ What this is: the rebuild asked for on 2 January 2027, on the branch `deeper-sea
 
 ## Left
 
-2. One sea. 3. Light. 4. The reef under the lamp. 5. The first screen and going under. 6. Every other stop, then the project pages. 7. Sound, the message, the night. 8. Speed, phones, fallbacks, docs.
+3. Light. 4. The reef under the lamp. 5. The first screen and going under. 6. Every other stop, then the project pages. 7. Sound, the message, the night. 8. Speed, phones, fallbacks, docs.
+
+Small things noticed on the way: jellyfish of the dive swim in front of the model on a phone (`/projects/vibemessage`), and through the camera on trips. The model vanishes
+behind its sheet at the end of a trip home, where the water should hide it. `docs/architecture.md` and `docs/recipes.md` still describe the old `Stage.tsx`.
 
 ## How to check
 
 `npm run typecheck`, `npm test`, `npm run build`, then `npx next start -p 3210` and, from `scripts`:
 
 - `node scripts/stops.ts <folder> 1440x900 .` takes a picture of every stop (`.` is the dive, `projects/vibemessage` a project's page).
+- `node scripts/walk.ts [390x844]` follows every link and proves that it is one sea. 45 seconds.
+- `node scripts/modes.ts` tries every fallback. 20 seconds.
 - `node scripts/sheet.ts <out.jpg> <columns> <width> <pictures>` lays them side by side.
