@@ -97,7 +97,7 @@ void main() {
   float near = uPulse < 0.0 ? 0.0 : exp(-pow((vAlong - uPulse) * 7.0, 2.0));
   c = mix(c, vec3(1.0, 0.95, 0.72), near);
   vec3 look = vWorld - uEye;
-  c = mix(c, waterAt(normalize(look)) * 0.8, max(uDim, calmHere()));
+  c = sunk(c, normalize(look), uDim);
   gl_FragColor = vec4(planned(c, 1.0, length(look)), 1.0);
   #include <colorspace_fragment>
 }`;
@@ -123,7 +123,7 @@ void main() {
   // The top of the page, as much of it as fits.
   vec3 c = texture2D(uPrint, vec2(vUv.x, 1.0) - vec2(0.0, 1.0 - vUv.y) * uCrop).rgb;
   vec3 look = vWorld - uEye;
-  c = mix(c, waterAt(normalize(look)) * 0.8, max(uDim, calmHere()));
+  c = sunk(c, normalize(look), uDim);
   // No alpha: the finishing pass leaves a screenshot as it is.
   gl_FragColor = vec4(planned(c, 0.0, length(look)), uBare);
   #include <colorspace_fragment>
@@ -186,7 +186,7 @@ export function createModels(scene: Scene, camera: PerspectiveCamera, shared: Sh
   const [from, to, bend, seen] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 
   /** A little reef round a patch of sand, and clear ground under the model. */
-  function garden({ x: cx, z: cz }: Spot) {
+  function garden({ x: cx, z: cz }: { x: number; z: number }) {
     const { bed, feet } = plantPatch(cx, cz, ground.garden.share);
     ground.shade.add(feet);
     const kelp = Array.from({ length: small ? 10 : 18 }, (_, i): Root => {
@@ -238,7 +238,7 @@ export function createModels(scene: Scene, camera: PerspectiveCamera, shared: Sh
     group.add(turning, friends(model.company, spot), ...(spot.landed ? garden(spot) : []));
     const pieces = parts.map(({ kind, paint }) => {
       const own = { ...shared, uDim: { value: 0 }, uGlow: { value: 0 } };
-      const mesh = assemble(PARTS[kind](paint), own, true);
+      const mesh = assemble(PARTS[kind](paint), own, 'part');
       turning.add(mesh);
       mesh.geometry.computeBoundingBox();
       return { mesh, own, top: mesh.geometry.boundingBox!.max.y + 0.14 };
@@ -295,6 +295,7 @@ export function createModels(scene: Scene, camera: PerspectiveCamera, shared: Sh
       const spot = spots.get(id);
       return spot?.landed ? spot : null;
     },
+    garden,
     stopOf: (id: string) => models.find((m) => m.id === id)?.stop,
     /** Builds one before it's needed. */
     ready: (id: string) => void build(id),
@@ -315,9 +316,14 @@ export function createModels(scene: Scene, camera: PerspectiveCamera, shared: Sh
       const [c, n] = [Math.cos(b.spot.yaw), Math.sin(b.spot.yaw)];
       return { x: b.spot.x + x * c + z * n, y: b.spot.y + y, z: b.spot.z - x * n + z * c, yaw: b.spot.yaw + yaw, pitch: -tip, right: s.right, up: s.up + (portrait ? drift / h : 0) };
     },
-    /** Moves the model in view, and returns the names over its parts. */
-    step(shown: readonly string[], id: string | null, reading: Reading) {
-      for (const b of built.values()) b.group.visible = shown.includes(b.model.id);
+    /** Moves the model in view, and returns the names over its parts. One that's being left goes back into the water: `gone` is how far. */
+    step(shown: readonly string[], id: string | null, reading: Reading, gone: number) {
+      for (const b of built.values()) {
+        b.group.visible = shown.includes(b.model.id);
+        if (!b.group.visible || b.model.id === id) continue;
+        for (const { own } of b.pieces) own.uDim.value = Math.max(own.uDim.value, gone * 2);
+        for (const { mesh } of b.lines) mesh.material.uniforms.uDim.value = Math.max(mesh.material.uniforms.uDim.value, gone * 2);
+      }
       const names: { text: string; x: number; y: number; away: number; show: number }[] = [];
       const b = id ? built.get(id) : null;
       if (!b?.seen) return names;

@@ -27,6 +27,8 @@ try {
     await scout.go(`${site}/${where === '.' ? '' : where}`);
     const names = await scout.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-stop], [data-beat]')].map((el, i) => el.id || String(i)));
     const wanted = names.map((name, i) => ({ where, name, i, tail: '' })).filter(({ name, i }) => !only || only.split(',').some((w) => w === name || w === String(i)));
+    // A page with no stops is one picture, such as the not-found page.
+    if (!names.length) wanted.push({ where, name: 'page', i: -1, tail: '' });
     jobs.push(...wanted);
     if (process.env.UP) jobs.push(...[...wanted].reverse().map((job) => ({ ...job, tail: '-up' })));
   }
@@ -50,6 +52,7 @@ try {
         }
         await tab!.page.evaluate((to: number) => {
           const el = document.querySelectorAll<HTMLElement>('[data-stop], [data-beat]')[to];
+          if (!el) return;
           const middle = el.matches('[data-beat]') ? el.offsetHeight / 2 - innerHeight / 2 : 0;
           window.scrollTo({ top: el.getBoundingClientRect().top + scrollY + middle, behavior: 'instant' });
         }, i);

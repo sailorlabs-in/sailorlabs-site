@@ -12,7 +12,8 @@ import { createModels, type Model, type Reading, UNREAD } from './models';
 import { createShared, type Moment } from './moment';
 import { submarineRoom, surfacedAt } from './mooring';
 import { createOctopus } from './octopus';
-import { DIVE, NOWHERE, type PlaceId, spotsOf } from './places';
+import { BACK, DIVE, LOST, NOWHERE, type PlaceId, spotsOf, WRECK } from './places';
+import { createSunk } from './sunk';
 import { chipOf, createSharpness, qualityFor } from './quality';
 import { BED, DEN, seabed } from './sand';
 import { createShore } from './shore';
@@ -143,6 +144,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   const octopus = createOctopus(scene, shared, DEN, 0.95, seabed);
   const held = createHeld(scene, camera, renderer, shared, now, options.prints, options.charms, small, redraw);
   const models = createModels(scene, camera, shared, now, options.models, small, { garden, shade }, held.print, redraw);
+  const sunk = createSunk(scene, shared, shade, models.garden);
   scene.add(camera);
 
   // ---- where we are ----
@@ -176,7 +178,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   let posing: { name: string; x: number; y: number; z: number } | null = null;
 
   const done = () => (trip ? trip.time / trip.seconds : 1);
-  const stopOf = (id: PlaceId) => at(models.stopOf(id) ?? 'vibemessage');
+  const stopOf = (id: PlaceId) => at(models.stopOf(id) ?? 'projects');
   const reading = () => (front?.place === place && front.study ? front.study() : UNREAD);
 
   /** Where the camera should be standing by now, if it weren't on its way. */
@@ -187,7 +189,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       return { ...pose, yaw: pose.yaw - now.look.x * freedom, pitch: pose.pitch + glanceAt(route) + now.look.y * freedom * 0.6, right: 0, up: 0 };
     }
     if (models.has(place)) return models.view(place, reading(), done());
-    return { ...NOWHERE, yaw: NOWHERE.yaw - now.look.x * 0.07, pitch: NOWHERE.pitch + now.look.y * 0.04, right: 0, up: 0 };
+    return { ...NOWHERE, z: NOWHERE.z + (now.portrait ? BACK : 0), yaw: NOWHERE.yaw - now.look.x * 0.07, pitch: NOWHERE.pitch + now.look.y * 0.04, right: now.portrait ? 0 : 0.17, up: now.portrait ? -0.16 : -0.06 };
   }
 
   function travel(dive: DiveView | null) {
@@ -278,12 +280,13 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   const helm = new PerspectiveCamera();
   /** Where the submarine keeps while you read about one project, and when you're lost. */
   const READING: Seat = { x: 0.02, y: -0.84, size: 0.22, bow: 1.7 };
-  const LOOKING: Seat = { x: 0.42, y: -0.02, size: 0.5 };
+  const LOOKING: Seat = { x: 0.74, y: 0.3, size: 0.3 };
   const AWAY: Seat = { x: 2.7, y: 0.4, size: 0.34 };
   /** Where the whale is, while it goes by. */
   let passing: Vector3 | null = null;
   /** What the lamp falls on. By the reef it goes from one thing to the next by itself, and follows the pointer as long as that's moving. */
   function aimed(): Vector3 | null {
+    if (!trip && !models.has(place) && place !== DIVE) return target.set(WRECK.x + (now.still ? 0 : 0.8 * Math.sin(now.time * 0.3)), BED + 0.9, WRECK.z);
     const patch = trip ? null : models.landed(place);
     // On a smaller work's page, the garden behind the model.
     if (patch) return target.set(patch.x + 2.6 + (now.still ? 0 : 4.6 * Math.sin(now.time * 0.24)), BED + 1.4, patch.z - 5.5);
@@ -316,7 +319,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     helm.fov = camera.fov;
     helm.aspect = now.aspect;
     helm.updateMatrixWorld();
-    const near: Seat = place === DIVE ? seatAt(trip ? Math.round(now.route) : now.route, now.portrait, last?.seats) : models.has(place) ? (now.portrait ? AWAY : READING) : now.portrait ? { ...LOOKING, x: 0, y: -0.3, size: 0.34 } : LOOKING;
+    const near: Seat = place === DIVE ? seatAt(trip ? Math.round(now.route) : now.route, now.portrait, last?.seats) : models.has(place) ? (now.portrait ? AWAY : READING) : now.portrait ? { x: 0.46, y: -0.1, size: 0.25, away: 9, bow: 2.2 } : LOOKING;
     // It sets off first, and is waiting to one side by the time you arrive.
     const ahead = trip && !now.still ? smooth(done() / 0.22) * (1 - smooth((done() - 0.5) / 0.4)) : 0;
     const off = near.away ?? NEARBY;
@@ -353,7 +356,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     };
     if (place !== DIVE) {
       const calm = 0.9 * smooth(done());
-      if (now.portrait) return box(0, now.width, now.height * 0.55, now.height, calm);
+      if (now.portrait) return models.has(place) ? box(0, now.width, now.height * 0.58, now.height, calm) : box(0, now.width, now.height * 0.15, now.height * 0.36, calm);
       return box(0, now.width * (models.has(place) ? 0.4 : 0.36), now.height * 0.12, now.height * 0.9, calm);
     }
     const stop = Math.round(now.route);
@@ -391,13 +394,15 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     if (stirred && dt) surface.ripple(stirred.x, stirred.z, 0.8);
     surface.step(near, called, shore.shoals, surfaced() && submarine.parts[0].visible ? [submarineRoom(submarine.at.x, submarine.at.z, surfacedAt(now.portrait).size)] : []);
     if (!now.night && near) life.roam(now.time, now.portrait, now.aspect, poses[0], [surface.hero], greeting);
-    life.show(camera.position.y, now.night, now.route);
+    const gone = place === DIVE ? 1 - smooth((done() - 0.55) / 0.35) : smooth((done() - 0.3) / 0.4);
+    life.show(camera.position.y, now.night, now.route, 1 - gone);
     passing = life.pass(place === DIVE && !trip ? now.route : -1, poses[QUESTIONS], poses[QUESTIONS + 1], now.rehearsing && now.route === QUESTIONS);
     const { balls, walls } = obstacles();
     life.flee(now.still ? 0 : dt, now.time, camera.position, scare, balls, walls);
     if (dt && !now.night && near) for (const [x, z] of life.splashes(now.time - dt, now.time)) surface.ripple(x, z, 0.3);
 
-    const names = models.step([place, leaving ?? place], models.has(place) ? place : null, reading());
+    sunk.show([place, leaving ?? place].some((id) => id !== DIVE && !models.has(id)));
+    const names = models.step([place, leaving ?? place], models.has(place) ? place : null, reading(), smooth((done() - 0.25) / 0.6));
     const close = trip ? smooth((done() - 0.6) / 0.3) : 1;
     for (const name of names) name.show *= close;
     if (near) surface.reflect(renderer, shore);
@@ -514,6 +519,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   async function warm(report: Report) {
     performance.mark('sea:built');
     const example = options.models[0].id;
+    if (place === LOST) sunk.ready();
     models.ready(models.has(place) ? place : example);
     const grown = garden.start();
     const parts: (Mesh | Points)[] = [];
@@ -613,6 +619,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     fly(to: PlaceId, stop = 0) {
       if (now.still) return this.put(to, stop);
       if (models.has(to)) models.ready(to);
+      else if (to !== DIVE) sunk.ready();
       const leaving = place;
       aim = stop;
       place = to;
@@ -625,6 +632,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       trip = null;
       aim = stop;
       place = to;
+      if (to !== DIVE && !models.has(to)) sunk.ready();
       fresh = true;
       if (to === DIVE) now.route = -1;
       redraw();

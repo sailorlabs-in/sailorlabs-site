@@ -80,7 +80,7 @@ describe('nobody goes through anybody', () => {
       let time = 0;
       for (let stop = 1; stop < STOPS.length - 1; stop++) {
         const { eye, balls, walls } = setting(stop, portrait, aspect);
-        life.show(eye.y, stop > 9, stop);
+        life.show(eye.y, stop > 9, stop, 1);
         let [pair, solid] = [0, 0];
         for (let i = 0; i < 25 * 30; i++) {
           life.flee(1 / 30, (time += 1 / 30), eye, calm, balls, walls);
@@ -101,7 +101,7 @@ describe('nobody goes through anybody', () => {
     life.settle(posesFor(false, 1.6), false);
     for (let stop = 1; stop < STOPS.length - 1; stop++) {
       const { eye, balls, walls } = setting(stop, false, 1.6);
-      life.show(eye.y, stop > 9, stop);
+      life.show(eye.y, stop > 9, stop, 1);
       life.flee(0, 4, eye, calm, balls, walls);
       const { pair, solid } = worst(life.swimming(), balls, walls);
       expect.soft(pair, STOPS[stop]).toBeLessThan(0.15);

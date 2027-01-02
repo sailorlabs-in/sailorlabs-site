@@ -174,7 +174,8 @@ void main() {
   float glow = mix(0.1 + 0.6 * rim * rim, 0.26 * exp(-vTrail * 0.9), step(0.03, vTrail));
   // Daylight shows in them as much as their own light does.
   vec3 c = vTint * glow * (0.5 + 0.9 * daylight(max(0.0, -vWorld.y)));
-  gl_FragColor = vec4(c * exp(-dist * uMurk * 1.1) * (1.0 - 0.95 * calmHere()), 1.0);
+  // One that drifts past the glass is too close to see, rather than all there is to see.
+  gl_FragColor = vec4(c * exp(-dist * uMurk * 1.1) * smoothstep(1.2, 4.5, dist) * (1.0 - 0.95 * calmHere()), 1.0);
   #include <colorspace_fragment>
 }`;
 

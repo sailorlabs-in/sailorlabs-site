@@ -229,14 +229,21 @@ void main() {
   c += (uWaterTop + 0.1) * pow(max(0.0, 1.0 - abs(dot(n, look))), 3.0) * 0.22;
   #ifdef PART
     c += (vTint * 0.5 + 0.08) * uGlow * (0.35 + 0.65 * pow(max(0.0, 1.0 - abs(dot(n, look))), 1.5));
-    c = mix(c, waterAt(look) * 0.8, max(uDim, calmHere()));
+    c = sunk(c, look, uDim);
   #endif
-  gl_FragColor = vec4(planned(c, edges(vBary), dist), 1.0);
+  #ifdef LOST
+    // It has been down here a while: silt in the folds, and only the lamp to see it by.
+    float silt = smoothstep(0.35, 0.75, noise(vBody.xz * 2.3 + 3.0) * 0.7 + 0.3 * n.y);
+    vec3 old = mix(sheet * vec3(0.80, 0.82, 0.74), vec3(0.34, 0.31, 0.24), silt * 0.45) * (0.9 + 0.1 * min(min(e.x, e.y), e.z));
+    gl_FragColor = sea(lit(old, n, 0.55 + 0.45 * smoothstep(-0.4, 1.2, vBody.y), 0.5, vWorld), vWorld, edges(vBary));
+  #else
+    gl_FragColor = vec4(planned(c, edges(vBary), dist), 1.0);
+  #endif
   #include <colorspace_fragment>
 }`;
 
-/** Puts the pieces of a model together. `part` is for one that can dim and glow on its own. */
-export function assemble(pieces: readonly Piece[], shared: Record<string, IUniform>, part = false) {
+/** Puts the pieces of a model together. A `part` can dim and glow on its own. One that's `lost` lies on the seabed, in whatever light there is. */
+export function assemble(pieces: readonly Piece[], shared: Record<string, IUniform>, as: 'whole' | 'part' | 'lost' = 'whole') {
   const position = Float32Array.from(pieces.flatMap((p) => Array.from(p.shape)));
   const tint = pieces.flatMap(({ shape, tint, bob = 0 }) => {
     const { r, g, b } = new Color(tint);
@@ -247,7 +254,7 @@ export function assemble(pieces: readonly Piece[], shared: Record<string, IUnifo
   geometry.setAttribute('normal', new BufferAttribute(rounded(position, 40), 3));
   geometry.setAttribute('tint', new BufferAttribute(Float32Array.from(tint), 4));
   geometry.setAttribute('bary', barycentric(position.length / 3));
-  const mesh = new Mesh(geometry, new ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, defines: part ? { PART: 1 } : {}, uniforms: shared, side: DoubleSide }));
+  const mesh = new Mesh(geometry, new ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, defines: as === 'whole' ? {} : { [as.toUpperCase()]: 1 }, uniforms: shared, side: DoubleSide }));
   mesh.frustumCulled = false;
   return mesh;
 }

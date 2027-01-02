@@ -5,7 +5,7 @@ import type { Page } from '../lib/pilot';
 import { LOST } from '../sea/places';
 import { Go, usePage } from './sea';
 
-const lost = (el: HTMLElement): Page => ({ place: LOST, el, measure() {}, move() {}, topOf: () => null, spots: () => [], along: () => 4 });
+const lost = (el: HTMLElement): Page => ({ place: LOST, el, measure() {}, move() {}, topOf: () => null, spots: () => [], along: () => 7 });
 
 /** An address that leads nowhere is still somewhere in the sea. */
 export function Lost() {

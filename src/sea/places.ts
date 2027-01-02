@@ -34,5 +34,8 @@ export function spotsOf(models: readonly { id: string; stop: StopName }[], poses
   );
 }
 
-/** Nowhere in particular: dim water, a long way from everything. */
-export const NOWHERE: Pose = { x: 74, y: -24, z: 30, yaw: -0.5, pitch: -0.06 };
+/** Nowhere in particular: a bare patch of sand a long way from everything, where a paper boat went down. */
+export const WRECK = { x: -57, z: 1 };
+export const NOWHERE: Pose = { x: WRECK.x, y: BED + 3.1, z: WRECK.z + 10.5, yaw: 0, pitch: -0.12 };
+/** How much further back a tall, narrow screen stands, so that all of the boat is in it. */
+export const BACK = 5;

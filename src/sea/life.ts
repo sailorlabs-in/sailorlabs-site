@@ -257,6 +257,7 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean, garde
     home: homes[i],
     stop: STOPS.indexOf(homes[i].by),
     school: shoals[sky.length + i].school,
+    size: shoals[sky.length + i].size,
   }));
   const all = [...sky, ...water, ...jellies, ...residents, whale, floor];
 
@@ -374,11 +375,16 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean, garde
       }
       return ranges;
     },
-    /** Only what could be in sight is drawn. */
-    show(eyeY: number, night: boolean, route: number) {
+    /** Only what could be in sight is drawn. `here` is how much of the dive's own company is about: on a project's page it has swum off, and the page has its own. */
+    show(eyeY: number, night: boolean, route: number, here: number) {
       for (const m of sky) m.visible = !night && eyeY > -2;
       // Those on the way up would swim right through the stops on the way down, so they wait their turn.
-      for (const s of settled) s.mesh.visible = eyeY < 0.5 && Math.abs(s.centre.y - eyeY) < 12 && (s.home.by !== 'message' || route > s.stop - 0.8);
+      for (const s of settled) {
+        s.mesh.visible = here > 0.01 && eyeY < 0.5 && Math.abs(s.centre.y - eyeY) < 12 && (s.home.by !== 'message' || route > s.stop - 0.8);
+        const { uSize, uSwim } = s.mesh.material.uniforms;
+        if (uSize) uSize.value = s.size * here;
+        else (uSwim.value as Vector3).x = s.size * here;
+      }
       floor.visible = eyeY < -28;
       for (const { mesh } of kelp) mesh.visible = eyeY < -16;
       for (const mesh of growth) mesh.visible = eyeY < -31;

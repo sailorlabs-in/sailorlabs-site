@@ -231,13 +231,20 @@ bool submerged(vec3 d) { return uEye.y < -2.6 || (uEye.y < 2.6 && wetness(uEye, 
 /** How far inside the calm round the words this pixel is, 0 to 1. Its edge is ragged, like a wash that was left to run. */
 float calmOn(vec2 at) {
   if (uCalm < 0.01) return 0.0;
-  float ragged = (noise(at / uTall * 5.0 + uTime * 0.03 + 60.0) - 0.5) * 0.1;
+  // The edge only ever wanders outwards, so the words themselves always lie on quiet water.
+  float ragged = noise(at / uTall * 2.6 + uTime * 0.03 + 60.0) * 0.12;
   float off = length(max(abs(at - uQuiet.xy) - uQuiet.zw, 0.0)) / uTall;
-  return (1.0 - smoothstep(-0.02, 0.3, off + ragged)) * uCalm;
+  return (1.0 - smoothstep(0.0, 0.3, off - ragged)) * uCalm;
 }
 float calmHere() { return calmOn(gl_FragCoord.xy); }
 /** Quiet, deep water, for words to lie on. */
-vec3 calmed(vec3 c, vec3 d) { return mix(c, waterAt(d) * mix(vec3(0.44, 0.55, 0.66), vec3(0.3, 0.42, 0.56), smoothstep(3.0, 20.0, -uEye.y)), 0.93 * calmHere()); }
+vec3 stilled(vec3 d) { return waterAt(d) * mix(vec3(0.44, 0.55, 0.66), vec3(0.3, 0.42, 0.56), smoothstep(3.0, 20.0, -uEye.y)); }
+vec3 calmed(vec3 c, vec3 d) { return mix(c, stilled(d), 0.93 * calmHere()); }
+/** Something held up to be seen that has sunk back for now: at 1 it's a shape in the water, at 2 it's gone. Behind the words it's gone too. */
+vec3 sunk(vec3 c, vec3 d, float deep) {
+  c = mix(c, waterAt(d) * (0.8 + 0.2 * clamp(deep - 1.0, 0.0, 1.0)), min(deep, 1.0));
+  return mix(c, stilled(d), min(1.0, calmHere() * 1.15));
+}
 
 /**
  * Everything between the eye and a place: water that takes the colours out one at a time, or the haze of a clear morning, then the

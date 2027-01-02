@@ -617,8 +617,6 @@ html[data-sea='off'] .verdict { padding-top: 6rem; }
 .lost { position: relative; min-height: 100svh; padding: clamp(6rem, 20svh, 12rem) var(--gutter); }
 .lost h1 { font-size: clamp(3.25rem, 10vw, 9rem); letter-spacing: -0.045em; }
 .lost .lede { margin-block: 1.5rem 2rem; }
-.lost .button { border-color: var(--white); color: var(--white); }
-.lost .button:hover { background: var(--white); color: var(--navy); }
 
 /* Without scripts there's no sea to leave room for. */
 @media (scripting: none) {
