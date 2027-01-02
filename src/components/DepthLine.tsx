@@ -68,6 +68,12 @@ export function DepthLine({ sea, still }: { sea: RefObject<Sea | null>; still: b
       const cy = top + length + 82;
       const r = 50;
       if (w < 180 || h - top - length < (root.dataset.blueprint === undefined ? 170 : 210) || root.dataset.place !== 'under' || !readings) return;
+      const near = readings.near[0];
+      // A plate behind it, so fish and paper can pass and the words still read.
+      ctx.fillStyle = 'rgb(7 23 58 / 0.86)';
+      ctx.beginPath();
+      ctx.roundRect(cx - r - 8, cy - r - 8, r * 2 + 16, r * 2 + (near ? 58 : 16), 6);
+      ctx.fill();
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, 7);
@@ -107,7 +113,6 @@ export function DepthLine({ sea, still }: { sea: RefObject<Sea | null>; still: b
         ctx.fill();
       }
       ctx.restore();
-      const near = readings.near[0];
       if (!near) return;
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';

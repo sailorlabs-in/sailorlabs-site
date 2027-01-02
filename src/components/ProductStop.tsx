@@ -70,6 +70,8 @@ export function ProductStop({ product: p, theme = 0, onTheme }: Props) {
         <a className="slot" href={p.url} style={{ '--aspect': shot.width / shot.height } as React.CSSProperties}>
           <Image src={shot} alt={p.alt} unoptimized />
         </a>
+        {/* Kept empty for the submarine, so it never parks on the words or the picture. */}
+        <div className="room" aria-hidden="true" />
       </div>
     </section>
   );

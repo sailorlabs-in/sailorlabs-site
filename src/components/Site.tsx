@@ -18,6 +18,7 @@ import { ProductStop } from './ProductStop';
 import { Provide } from './Provide';
 import { Questions } from './Questions';
 import { Stage } from './Stage';
+import { Year } from './Year';
 
 const MUSIC = 'sailorlabs:music';
 const JUMP = 'sailorlabs:jump';
@@ -194,7 +195,7 @@ export function Site() {
               <a href={GITHUB}>GitHub</a>
               <a href="#top">Return to daylight</a>
             </nav>
-            <p>© 2026 SailorLabs</p>
+            <p>© <Year /> SailorLabs</p>
           </footer>
         </section>
       </main>

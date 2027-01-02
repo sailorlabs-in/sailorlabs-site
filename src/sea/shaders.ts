@@ -568,7 +568,7 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-/** Pages, envelopes, bells and speech bubbles, going round the edge of the sheet they came out of. They stay in front of it, so none cuts through it. */
+/** Pages, envelopes, bells and speech bubbles, going round behind the sheet they came out of. They stay behind it, so none cuts through it or covers the picture. */
 export const tokenVertex = /* glsl */ `
 attribute vec3 bary;
 attribute vec4 seed;
@@ -602,12 +602,12 @@ void main() {
   // They keep to the edges, so the picture stays readable. Averaging a few steps rounds the corners.
   float at = seed.x + uTime * 0.022 - (1.0 - mine) * 0.4;
   vec2 ring = vec2(0.0);
-  for (int i = -2; i <= 2; i++) ring += edge(at + float(i) * 0.022, uReach + vec2(0.14)) * 0.2;
+  for (int i = -2; i <= 2; i++) ring += edge(at + float(i) * 0.022, uReach + vec2(0.3)) * 0.2;
   // Give the words room.
   if (ring.x * uText > 0.0) ring.x *= 0.86;
   if (uText == 0.0 && ring.y < 0.0) ring.y *= 0.8;
   float lift = uLift + uSize * 1.45 + sin(uTime * 0.8 + seed.x * 40.0) * 0.05;
-  vec3 place = vec3(ring * mine, lift * smoothstep(0.0, 0.25, mine));
+  vec3 place = vec3(ring * mine, -lift * smoothstep(0.0, 0.25, mine));
   place += 2.0 * cross(uTurn.xyz, cross(uTurn.xyz, place) + uTurn.w * place);
   vec3 p = spin(position, normalize(vec3(seed.z, 1.0, seed.y * 0.6)), sin(uTime * 0.7 + seed.x * 30.0) * 0.75 + (1.0 - mine) * 9.0);
   p = spin(p, vec3(0.0, 0.0, 1.0), seed.z * 0.5 + sin(uTime * 0.9 + seed.y * 20.0) * 0.16);

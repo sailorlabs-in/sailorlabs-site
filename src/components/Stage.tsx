@@ -6,6 +6,7 @@ import { PRODUCTS, type Theme } from '../lib/products';
 import { scrollByTicks, type Spot } from '../lib/ticks';
 import { approach, routeAt, type Stop } from '../sea/journey';
 import type { Place, Sea } from '../sea/scene';
+import { type Seat, seatIn } from '../sea/stops';
 
 interface Props {
   still: boolean;
@@ -41,6 +42,8 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
     const slots = PRODUCTS.map(({ id }) => document.querySelector<HTMLElement>(`#${id} .slot`)!);
     const holders = journey.current!.querySelectorAll<HTMLElement>('.hold');
     const footer = journey.current!.querySelector('footer')!;
+    const rooms = PRODUCTS.map(({ id }) => document.querySelector<HTMLElement>(`#${id} .room`)!);
+    let seats: Record<string, Seat> = {};
     let holds: Stop[] = [];
     let screen = window.innerHeight;
     // The surface and "What we make" come before the first product.
@@ -51,6 +54,7 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
     const desk = document.querySelector<HTMLElement>('.desk')!;
     const words = stops.map((el) => el.querySelector<HTMLElement>('.copy')!);
     const steps = document.querySelectorAll<HTMLElement>('#message ol li');
+    const names = [...labels.current!.children] as HTMLElement[];
     let cancelled = false;
     let made: Sea | null = null;
 
@@ -68,6 +72,16 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
         const from = el.getBoundingClientRect().top + window.scrollY;
         return { from, to: Math.max(from, from + el.offsetHeight - screen) };
       });
+      // Where each room will be once its section has come to rest.
+      seats = Object.fromEntries(
+        rooms.map((room, i) => {
+          const hold = room.parentElement!;
+          const [box, from] = [room.getBoundingClientRect(), hold.getBoundingClientRect()];
+          const top = box.top - from.top + Math.min(0, screen - hold.offsetHeight);
+          return [PRODUCTS[i].id, seatIn({ left: box.left, top, width: box.width, height: box.height }, window.innerWidth, screen, i % 2 ? -1 : 1)];
+        }),
+      );
+      names.forEach((el) => (el.dataset.wide = String(el.offsetWidth)));
       move();
     };
     const move = () => {
@@ -88,6 +102,7 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
       const route = routeAt(window.scrollY, holds);
       return {
         route,
+        seats,
         words: words[Math.round(route)].getBoundingClientRect().top,
         sheets: slots.map((slot, i) => {
           const box = slot.getBoundingClientRect();
@@ -159,10 +174,18 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
         charms: OFFERS.map((o) => o.id),
         view,
         onLabels(items) {
-          items.forEach(({ x, y }, i) => {
-            const node = labels.current?.children[i] as HTMLElement | undefined;
-            if (node) node.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
-          });
+          // The nearest boat's name stays by its boat. One that would be printed over another moves up.
+          const placed: { x: number; y: number; half: number }[] = [];
+          items
+            .map((item, i) => ({ ...item, i }))
+            .sort((a, b) => a.away - b.away)
+            .forEach(({ x, y, i }) => {
+              const half = Number(names[i].dataset.wide) / 2 + 6;
+              let top = y;
+              for (const p of placed.sort((a, b) => b.y - a.y)) if (Math.abs(p.x - x) < p.half + half && Math.abs(p.y - top) < 30) top = p.y - 30;
+              placed.push({ x, y: top, half });
+              names[i].style.transform = `translate(${x}px, ${top}px) translate(-50%, -100%)`;
+            });
         },
         words: (stop) => covers[stop](),
         onPlace: (place: Place) => void (root.dataset.place = place),
@@ -171,6 +194,7 @@ export function Stage({ still, journey, sea, loading, theme, blueprint, jump }: 
       await made.warm(loading.report);
       if (cancelled) return;
       sea.current = made;
+      (window as unknown as { __sea?: Sea }).__sea = made; // for the browser checks in scripts
       made.dress(firstTheme.current.look);
       made.setStill(isStill.current);
       made.start();

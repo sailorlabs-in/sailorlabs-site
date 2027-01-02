@@ -253,8 +253,29 @@ html[data-still='true'] .product, html[data-sea='off'] .product { height: auto; 
   min-height: 100svh;
   padding: 5.5rem var(--gutter) 2.5rem;
 }
-.product:nth-of-type(even) .hold { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
-.product:nth-of-type(even) .slot { order: -1; }
+/* Each has an arrangement of its own. .room stays empty: the submarine parks there, clear of the words and the picture. */
+.room { display: none; }
+@media (min-width: 56.01rem), (min-width: 40.01rem) and (orientation: landscape) {
+  .product .hold { --picture: 54svh; gap: 1.25rem clamp(2rem, 5vw, 5rem); padding-right: max(var(--gutter), 5.5rem); }
+  .product .copy { grid-area: copy; }
+  .product .slot { grid-area: slot; }
+  html[data-sea='on'] .product .room { display: block; grid-area: room; align-self: stretch; min-height: clamp(7.5rem, 22svh, 14rem); width: clamp(12rem, 20vw, 18rem); }
+  #blogforge .hold { grid-template: 'copy slot' auto 'copy room' auto / minmax(0, 1fr) minmax(0, 1.25fr); align-content: center; }
+  #blogforge .room { margin-left: 4%; }
+  #ejsviewer .hold { --picture: 50svh; grid-template: 'room copy' auto 'slot copy' auto / minmax(0, 1.5fr) minmax(0, 1fr); align-content: center; }
+  #ejsviewer .room { justify-self: start; margin-left: 12%; }
+  #vibemessage .hold { grid-template: 'copy room' auto 'copy slot' auto / minmax(0, 1fr) minmax(0, 1.35fr); align-content: center; }
+  #vibemessage .room { justify-self: end; margin-right: 8%; }
+  #relayflow .hold { --picture: 50svh; grid-template: 'slot copy' auto 'room copy' auto / minmax(0, 1.65fr) minmax(0, 1fr); align-content: center; }
+  #relayflow .room { justify-self: end; margin-right: 10%; }
+  #cybercitylight .hold { --picture: 48svh; grid-template: 'copy slot' auto 'copy room' auto / minmax(0, 1.05fr) minmax(0, 1.2fr); align-content: center; }
+  #cybercitylight .slot { justify-self: end; }
+  #cybercitylight .room { justify-self: center; }
+}
+/* Where the sounding line and the sonar show, nothing else goes near them. */
+@media (min-width: 84.51rem) { .product .hold { padding-right: max(var(--gutter), 10.5rem); } }
+/* On a low screen there's no room to spare, so it waits outside the picture. */
+@media (max-height: 42rem) { html[data-sea='on'] .product .room { display: none; } }
 .stop h2 { font-size: clamp(2.75rem, 6vw, 5.5rem); }
 .does { max-width: 32em; margin-top: 1.25rem; font-size: clamp(1.125rem, 1.45vw, 1.3125rem); }
 .product .copy ul { display: grid; gap: 0.5rem; margin-top: 1.5rem; }
@@ -265,7 +286,7 @@ html[data-still='true'] .product, html[data-sea='off'] .product { height: auto; 
 .install code { min-width: 0; font-family: var(--code); overflow-wrap: anywhere; }
 .product .links { margin-top: 1.5rem; }
 .access { margin-top: 0.875rem; color: #cfe2ff; }
-.slot { display: block; justify-self: center; width: min(100%, 66svh * var(--aspect)); aspect-ratio: var(--aspect); }
+.slot { display: block; justify-self: center; width: min(100%, var(--picture, 66svh) * var(--aspect)); aspect-ratio: var(--aspect); }
 .slot img { display: block; width: 100%; height: 100%; }
 html[data-sea='on'] .slot img { opacity: 0; }
 
@@ -381,7 +402,10 @@ html:not([data-sea='on']) .contact { margin-top: 0; }
 
 /* The sounding line. The rope, the lead and the sonar are drawn; the stops are links. */
 .sounding { position: fixed; z-index: 39; inset: 0 0 0 auto; width: 12rem; pointer-events: none; }
-.sounding canvas { width: 100%; height: 100%; }
+.sounding canvas { position: relative; width: 100%; height: 100%; }
+/* A little shade down the edge, so the line reads over whatever swims behind it. */
+.sounding::before { content: ''; position: absolute; inset: 0 0 0 auto; width: 8rem; background: linear-gradient(to left, rgb(7 23 58 / 0.62), rgb(7 23 58 / 0.4) 45%, transparent); opacity: 0; transition: opacity 0.3s; }
+html:is([data-place='under'], [data-place='night']) .sounding::before { opacity: 1; }
 .mark { position: absolute; top: 0; right: 0; display: grid; justify-items: end; width: 5.75rem; margin-right: 1.375rem; color: var(--white); font-size: 1rem; line-height: 1.15; text-align: right; text-shadow: 0 0 0.5rem rgb(7 23 58 / 0.7); }
 .mark b { font-weight: 650; }
 html:not([data-place], [data-blueprint]) .mark, html[data-place='day']:not([data-blueprint]) .mark { color: var(--navy); text-shadow: 0 0 0.5rem rgb(255 255 255 / 0.8); }
@@ -474,7 +498,7 @@ html[data-blueprint] .hero .button.primary { background: var(--white); color: va
 
 
 @media (max-width: 56rem) and (orientation: portrait), (max-width: 40rem) {
-  .hold, .product:nth-of-type(even) .hold { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 1.5rem; padding: 6.5rem var(--gutter) 1.25rem; }
+  .hold { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 1.5rem; padding: 6.5rem var(--gutter) 1.25rem; }
   .product .slot { order: -1; width: min(100%, 27svh * var(--aspect)); }
   .message .hold { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 0.75rem; }
   .desk { order: -1; width: min(100%, 27svh); }

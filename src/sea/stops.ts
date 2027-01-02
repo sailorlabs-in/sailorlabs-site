@@ -52,8 +52,26 @@ const SEATS: Record<StopName, Seat> = {
   contact: { x: 0.1, y: -0.2, size: 0.46 },
 };
 
+/** How many of its own units the submarine is wide and high, with its periscopes and a little air round it. */
+const [LONG, TALL] = [2.7, 2.6];
+/** How near the submarine keeps. The sheets hang six metres off, and swing out nearly two as they turn, so this is clear of them. */
+export const NEARBY = 3.1;
+
+/** The seat that fills a space on the page, given in pixels. Without a space worth having, it waits out of sight. */
+export function seatIn(room: { left: number; top: number; width: number; height: number } | null, width: number, height: number, side: number): Seat {
+  if (!room || room.width < 120 || room.height < 84) return { x: side * 1.5, y: -0.3, size: 0.33 };
+  const metre = height / (2 * 5 * Math.tan(Math.PI / 9));
+  const size = Math.min(0.5, room.width / LONG / metre, room.height / TALL / metre);
+  return {
+    x: ((room.left + room.width / 2) / width) * 2 - 1,
+    // Its periscopes stand well above its middle.
+    y: 1 - ((room.top + room.height / 2 + 0.52 * size * metre) / height) * 2,
+    size,
+  };
+}
+
 /** Where it is along the route: one unbroken curve, so it leaves and arrives as gently as the camera does. */
-export function seatAt(route: number, portrait: boolean): Seat {
+export function seatAt(route: number, portrait: boolean, seats: Partial<Record<StopName, Seat>> = {}): Seat {
   const from = Math.min(STOPS.length - 2, Math.max(0, Math.floor(route)));
   const s = Math.min(1, Math.max(0, route - from));
   // A phone has no room for it beside the words, so it only passes by on the way.
@@ -61,7 +79,8 @@ export function seatAt(route: number, portrait: boolean): Seat {
     const by = Math.sin(Math.PI * s) ** 2;
     return { x: 2.7 - 2.28 * by, y: 0.4 - 0.45 * by, size: 0.34 };
   }
-  const [a, b] = [SEATS[STOPS[from]], SEATS[STOPS[from + 1]]];
+  const seat = (i: number) => seats[STOPS[i]] ?? SEATS[STOPS[i]];
+  const [a, b] = [seat(from), seat(from + 1)];
   const k = s * s * (3 - 2 * s);
   return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, size: a.size + (b.size - a.size) * k };
 }

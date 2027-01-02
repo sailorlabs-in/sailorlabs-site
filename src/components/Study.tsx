@@ -9,6 +9,7 @@ import { routeAt, type Stop } from '../sea/journey';
 import type { StudyScene } from '../sea/study';
 import type { Beat } from '../sea/tour';
 import { Header } from './Header';
+import { Year } from './Year';
 
 /** A page about one project. The words scroll by, and the scene behind takes the project apart to match. */
 export function Study({ id }: { id: string }) {
@@ -268,7 +269,7 @@ export function Study({ id }: { id: string }) {
             <a href={`/#${product ? id : 'projects'}`}>Return to the dive</a>
             <a href={GITHUB}>All of our code</a>
           </nav>
-          <p className="colophon">© 2026 SailorLabs</p>
+          <p className="colophon">© <Year /> SailorLabs</p>
         </section>
       </main>
     </>

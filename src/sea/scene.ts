@@ -34,7 +34,7 @@ import { BEATS, beatAt } from './scroll';
 import { berthAt, boatRoom, crowding, RIDING, submarineRoom, surfacedAt } from './mooring';
 import { createShore } from './shore';
 import type { Ball, Wall } from './shy';
-import { DEEPEST, posesFor, seatAt, STOPS } from './stops';
+import { DEEPEST, NEARBY, posesFor, type Seat, seatAt, type StopName, STOPS } from './stops';
 import { createOctopus } from './octopus';
 import { createSubmarine } from './submarine';
 import { type Charm, createCharm } from './charms';
@@ -85,11 +85,15 @@ export interface View {
   charms: { x: number; y: number; width: number; approach: number; hover: boolean }[];
   /** The same for the message in its flask, and how far through its steps the reader is. */
   letter: { x: number; y: number; width: number; approach: number; progress: number; steps: number };
+  /** Where the page has room for the submarine, at the stops that keep some. */
+  seats: Partial<Record<StopName, Seat>>;
 }
 
 export interface Label {
   x: number;
   y: number;
+  /** Farther is larger. */
+  away: number;
 }
 
 interface Options {
@@ -736,8 +740,6 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   }
 
   const shown = new Vector3();
-  /** How near the submarine keeps. The sheets hang six metres off, and swing out nearly two as they turn, so this is clear of them. */
-  const NEARBY = 3.1;
   /** The camera without its bobbing and without the pointer, for the submarine to keep up with. */
   const helm = new PerspectiveCamera();
 
@@ -772,7 +774,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     return { balls, walls };
   }
   /** Keeps the submarine with you: close by on the way, and out among the boats at night. */
-  function escort(dt: number) {
+  function escort(dt: number, seats: View['seats']) {
     const under = camera.position.y < -0.6;
     const above = route > NIGHT - 0.3 && camera.position.y > 0.4;
     submarine.show(under || above);
@@ -784,7 +786,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     helm.fov = camera.fov;
     helm.aspect = camera.aspect;
     helm.updateMatrixWorld();
-    const near = seatAt(route, portrait);
+    const near = seatAt(route, portrait, seats);
     const seat = above ? surfacedAt(portrait) : { ...near, size: (near.size * NEARBY) / 5, away: NEARBY };
     const wave = above ? waveAt(submarine.at.x, submarine.at.z, time).y + 0.12 : null;
     const stop = Math.round(route);
@@ -871,7 +873,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     hang(view, dt);
     floatCharms(view, dt);
     holdMessage(view);
-    escort(still ? 0 : dt);
+    escort(still ? 0 : dt, view.seats);
     octopus.mesh.visible = camera.position.y < -30;
     if (octopus.mesh.visible) octopus.step(still ? 0 : dt, lookNow);
     city.dress(Math.abs(route - THEMES) < 0.35 ? picked : options.look);
@@ -954,7 +956,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       options.onLabels(
         fleet.map((b) => {
           spot.set(b.x, b.mesh.position.y + 2.45 * b.scale, b.z).project(camera);
-          return { x: ((spot.x + 1) / 2) * w, y: ((1 - spot.y) / 2) * h };
+          return { x: ((spot.x + 1) / 2) * w, y: ((1 - spot.y) / 2) * h, away: spot.z };
         }),
       );
     }
@@ -1078,11 +1080,11 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     // Pictures can also arrive late, so they don't hold the door for long.
     await Promise.race([Promise.all(pictures), new Promise((done) => setTimeout(done, 5000))]);
     if (disposed) return;
-    const { sheets: box, charms: things, letter: page } = options.view();
+    const { sheets: box, charms: things, letter: page, seats } = options.view();
     rehearsing = true;
     for (let stop = NIGHT; stop >= 0; stop--) {
       route = -1;
-      draw(0, { route: stop, words: 0, sheets: box.map((s, i) => ({ ...s, approach: i + FIRST === stop ? 0 : 1 })), charms: things.map((c) => ({ ...c, approach: stop === 1 ? 0 : 1 })), letter: { ...page, approach: stop === MESSAGE ? 0 : 1 } });
+      draw(0, { route: stop, words: 0, seats, sheets: box.map((s, i) => ({ ...s, approach: i + FIRST === stop ? 0 : 1 })), charms: things.map((c) => ({ ...c, approach: stop === 1 ? 0 : 1 })), letter: { ...page, approach: stop === MESSAGE ? 0 : 1 } });
       await settled();
       if (disposed) return;
       report('dive', NIGHT - stop + 1, NIGHT + 1);
@@ -1143,6 +1145,25 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     send() {
       Object.assign(courier, { x: portrait ? -0.6 : -2.4, z: portrait ? 11 : 9, yaw: Math.PI / 2, speed: 1.5, away: true });
       courier.mesh.quaternion.identity();
+    },
+    /** Runs ahead by some seconds at once, so the checks don't have to wait for everything to settle. */
+    skip(seconds: number) {
+      for (let left = still ? 0 : seconds; left > 0; left -= 0.05) {
+        time += 0.05;
+        draw(0.05);
+      }
+    },
+    /** The submarine's outline on screen, in pixels, for the checks. */
+    outline() {
+      if (!submarine.parts[0].visible) return null;
+      const { clientWidth: w, clientHeight: h } = canvas;
+      const size = submarine.parts[0].scale.x;
+      const metre = h / (2 * Math.tan((camera.fov * Math.PI) / 360));
+      spot.copy(submarine.at).project(camera);
+      const away = camera.position.distanceTo(submarine.at);
+      const unit = (size * metre) / away;
+      const [x, y] = [((spot.x + 1) / 2) * w, ((1 - spot.y) / 2) * h];
+      return { left: x - 1.25 * unit, right: x + 1.25 * unit, top: y - 1.1 * unit, bottom: y + 0.65 * unit };
     },
     /** What the instruments show. All of it is measured, none of it is made up. */
     readings() {
