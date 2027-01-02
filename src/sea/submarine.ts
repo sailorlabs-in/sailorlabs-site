@@ -18,9 +18,11 @@ import {
   type Scene,
   ShaderMaterial,
   Vector3,
+  type Vector4,
 } from 'three';
 import { ball, type Face, type Joint, letGo, over, type Part, type Point, rig, smooth, tube, turns } from './rig';
-import { quiet, speckFragment } from './shaders';
+import { LIGHT } from './kit';
+import { speckFragment } from './shaders';
 import { HIDE } from './skins';
 
 const { sin, cos, max, min, exp, abs, sqrt, tanh, PI } = Math;
@@ -88,8 +90,9 @@ function parts(): Part[] {
     return [1, -1].flatMap((t) => outline.map((p, i): Face => [p, outline[(i + 1) % outline.length], middle.map((v, k) => v + thick[k] * t) as Point]));
   };
 
-  return [
-    { faces: between(hull), tint: ORANGE, mood: 1, on: 'body' },
+  // Paint weathers and glass doesn't, so each part says which it is. Below zero, it shines by itself.
+  const made: Part[] = [
+    { faces: between(hull), tint: ORANGE, on: 'body' },
     // A glass dome to look out of
     { faces: between(dome), tint: skyInGlass, on: 'body' },
     { faces: between(seam), tint: SEAM, on: 'body' },
@@ -148,6 +151,7 @@ function parts(): Part[] {
       }),
     ]),
   ];
+  return made.map((part) => ({ mood: part.tint === LAMP ? -1 : part.tint === GLASS || part.tint === skyInGlass ? 0 : 1, ...part }));
 }
 
 function clips() {
@@ -198,10 +202,10 @@ uniform float uBeam;
 varying float vAlong;
 varying vec3 vNormalView;
 varying vec3 vView;
-${quiet}
+${LIGHT}
 void main() {
   float edge = abs(dot(normalize(vNormalView), normalize(vView)));
-  gl_FragColor = vec4(vec3(1.0, 0.93, 0.68) * edge * edge * pow(1.0 - vAlong, 1.7) * uBeam * (1.0 - 0.9 * hushed()), 1.0);
+  gl_FragColor = vec4(vec3(1.0, 0.93, 0.68) * edge * edge * pow(max(1.0 - vAlong, 0.0), 1.7) * uBeam * (1.0 - 0.9 * calmHere()) * (1.0 - 0.9 * uStanding), 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -216,7 +220,7 @@ export function settle(what: { at: number; rate: number }, to: number, stiff: nu
 
 /** A submarine that goes down with you. It keeps pace while you travel, and signals with its light where you stop. */
 export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) {
-  const { mesh, air, bone } = rig(joints, parts(), shared, 0.75, [HIDE.smooth, 3, 0.12, 0.9]);
+  const { mesh, bone } = rig(joints, parts(), shared, [HIDE.smooth, 3, 0.12, 0.9], true);
   mesh.name = 'Submarine';
   scene.add(mesh);
 
@@ -232,7 +236,7 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
   const born = new BufferAttribute(new Float32Array(BUBBLES * 4).fill(-99), 4);
   const bubbles = new Points(
     new BufferGeometry(),
-    new ShaderMaterial({ vertexShader: bubbleVertex, fragmentShader: speckFragment, defines: { HUSHED: 1 }, uniforms: shared, transparent: true, depthWrite: false, blending: AdditiveBlending }),
+    new ShaderMaterial({ vertexShader: bubbleVertex, fragmentShader: speckFragment, uniforms: shared, transparent: true, depthWrite: false, blending: AdditiveBlending }),
   );
   bubbles.geometry.setAttribute('position', new BufferAttribute(new Float32Array(BUBBLES * 3), 3));
   bubbles.geometry.setAttribute('born', born);
@@ -263,7 +267,6 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
   let placed = false;
   let stop = -1;
   let sway = 0;
-  let fade = 0.75;
   /** Seconds since it last signalled. */
   let flash = 9;
   let glow = 1;
@@ -289,7 +292,9 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
     },
     show(on: boolean) {
       mesh.visible = bubbles.visible = on;
-      if (!on) placed = false;
+      if (on) return;
+      placed = false;
+      (shared.uLamp.value as Vector4).w = 0;
     },
     /** `parked` is the stop being held at, or -1 on the way. `surface` is how high to float when it's up in the air. */
     step(dt: number, time: number, camera: Camera & { fov: number; aspect: number }, seat: { x: number; y: number; away: number; size: number }, parked: number, depth: number, surface: number | null, look: { x: number; y: number }) {
@@ -348,16 +353,17 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
       // The propeller takes a while to run down.
       bone('prop').rotation.z += dt * glide(spin, 14 + 26 * work, 1.6);
 
-      air.value = surface === null ? 0 : 1;
-      // On a phone the way in goes right behind the words. At the first stop on a wide screen it's well clear of them.
-      const dim = camera.aspect < 0.9 ? 0.95 : parked === 1 ? 0.1 : 0.75;
-      fade += (dim - fade) * (still ? 1 : 1 - exp(-3 * dt));
-      mesh.material.uniforms.uHush.value = fade;
       flash += dt;
       // Two short, one long.
       const lit = still || flash > 1.9 || [0.25, 0.62, 1].some((t, i) => flash > t && flash < t + [0.18, 0.18, 0.6][i]) || flash < 0.12;
       glow += ((lit ? 1 : 0.06) - glow) * (still ? 1 : 1 - exp(-26 * dt));
       beam.material.uniforms.uBeam.value = surface === null ? 0.5 * glow * (0.35 + 0.65 * smooth((depth - 6) / 16)) : 0;
+      // What it falls on lights up too, more the darker it gets.
+      mesh.updateMatrixWorld();
+      const way = side.set(0, -sin(0.16), cos(0.16)).transformDirection(bone('body').matrixWorld);
+      (shared.uLampWay.value as Vector3).copy(way);
+      tail.set(...LAMP_AT).applyMatrix4(bone('body').matrixWorld);
+      (shared.uLamp.value as Vector4).set(tail.x, tail.y, tail.z, surface === null ? glow * (0.25 + 3.4 * smooth((depth - 4) / 30)) : 0.4 * glow);
       if (!still && surface === null) {
         breath -= dt;
         if (breath < 0) {

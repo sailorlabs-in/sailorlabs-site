@@ -18,7 +18,8 @@ import {
 } from 'three';
 import { barycentric } from './bary';
 import { paperPlaces, rollAt, storyAt } from './scroll';
-import { noise, plan, water } from './shaders';
+import { LIGHT } from './kit';
+import { paper as paperGLSL } from './shaders';
 
 const { sin, cos, PI, exp } = Math;
 
@@ -38,8 +39,12 @@ varying vec3 vView;
 varying vec3 vBary;
 varying vec3 vNormal;
 varying vec3 vAt;
+varying vec3 vWorld;
+varying vec3 vOut;
 void main() {
   vec4 view = modelViewMatrix * vec4(position, 1.0);
+  vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+  vOut = mat3(modelMatrix) * normal;
   vView = view.xyz;
   vBary = bary;
   vAt = position;
@@ -53,8 +58,10 @@ attribute vec2 sheet;
 varying vec3 vView;
 varying vec3 vBary;
 varying vec2 vSheet;
+varying vec3 vWorld;
 void main() {
   vec4 view = modelViewMatrix * vec4(position, 1.0);
+  vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
   vView = view.xyz;
   vBary = bary;
   vSheet = sheet;
@@ -67,8 +74,9 @@ uniform float uGlow;
 varying vec3 vView;
 varying vec3 vBary;
 varying vec2 vSheet;
-${water}
-${plan}
+varying vec3 vWorld;
+${LIGHT}
+${paperGLSL}
 float dice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 /** Lines of writing, a word at a time, down as far as it has got. */
 float writing(vec2 p) {
@@ -86,16 +94,15 @@ float writing(vec2 p) {
   return on * stroke * step(row + left / 1.6, uWritten * 13.0);
 }
 void main() {
-  vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
-  if (dot(n, vView) > 0.0) n = -n;
-  float lit = 0.5 + 0.55 * clamp(dot(n, normalize(vec3(-0.35, 0.6, 0.72))), 0.0, 1.0);
-  vec3 sheet = gl_FrontFacing ? vec3(1.0, 0.97, 0.89) : vec3(1.0, 0.82, 0.5);
+  vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  if (dot(n, uEye - vWorld) < 0.0) n = -n;
+  vec3 sheet = fibres(gl_FrontFacing ? vec3(1.0, 0.97, 0.89) : vec3(1.0, 0.82, 0.5), vSheet);
   if (gl_FrontFacing) sheet = mix(sheet, vec3(0.02, 0.1, 0.42), writing(vSheet) * 0.85);
   // A ribbon round the outside, so it reads as a letter once it's rolled.
   else sheet = mix(sheet, vec3(0.86, 0.2, 0.16), step(abs(vSheet.y), 0.1));
-  vec3 c = sheet * mix(vec3(0.62, 0.76, 1.0), vec3(1.0), lit) * lit;
-  c += vec3(0.5, 0.42, 0.2) * uGlow * 0.5;
-  c = mix(uWaterMid, c, exp(-max(0.0, -vView.z - 7.0) * 0.16));
+  vec3 c = held(sheet, n, 1.0, 0.5, vWorld);
+  c += sheet * vec3(1.0, 0.8, 0.42) * uGlow * 0.4;
+  c = mix(waterAt(normalize(vWorld - uEye)), c, exp(-max(0.0, -vView.z - 7.0) * 0.16));
   gl_FragColor = vec4(planned(c, edges(vBary), -vView.z), 1.0);
   #include <colorspace_fragment>
 }`;
@@ -106,13 +113,12 @@ varying vec3 vView;
 varying vec3 vBary;
 varying vec3 vNormal;
 varying vec3 vAt;
-${water}
-${plan}
+${LIGHT}
 void main() {
   vec3 look = normalize(vView);
   vec3 n = normalize(vNormal);
   if (dot(n, look) > 0.0) n = -n;
-  float rim = pow(1.0 - abs(dot(n, look)), 2.2);
+  float rim = pow(max(0.0, 1.0 - abs(dot(n, look))), 2.2);
   vec3 bounce = reflect(look, n);
   // A window reflected in it, and a softer light from below.
   float glint = smoothstep(0.90, 0.97, dot(bounce, normalize(vec3(-0.55, 0.62, 0.56)))) + 0.35 * smoothstep(0.86, 1.0, dot(bounce, normalize(vec3(0.6, -0.4, 0.68))));
@@ -133,28 +139,29 @@ varying vec3 vView;
 varying vec3 vBary;
 varying vec3 vNormal;
 varying vec3 vAt;
-${noise}
-${water}
-${plan}
+varying vec3 vWorld;
+varying vec3 vOut;
+${LIGHT}
 void main() {
   vec3 look = normalize(vView);
   vec3 n = normalize(vNormal);
   if (dot(n, look) > 0.0) n = -n;
-  float lit = 0.45 + 0.6 * clamp(dot(n, normalize(vec3(-0.35, 0.6, 0.72))), 0.0, 1.0);
+  vec3 o = normalize(vOut);
+  if (dot(o, vWorld - uEye) > 0.0) o = -o;
   float facing = abs(dot(n, look));
-  vec3 cork = uTint * lit * (0.8 + 0.35 * noise(vAt.xy * 22.0 + vAt.z * 17.0));
+  vec3 cork = held(gouache(uTint, vAt, 6.0) * (0.8 + 0.35 * noise(vAt.xy * 22.0 + vAt.z * 17.0)), o, 1.0, 0.0, vWorld);
   // Unlit, a float is dark glass. Lit, it shines from the middle.
   vec3 glass = mix(uTint * 0.2 + uWaterMid * 0.55, uTint * (0.75 + 0.75 * facing * facing), uLit);
-  glass += mix(0.5, 0.25, uLit) * pow(1.0 - facing, 2.5);
+  glass += mix(0.5, 0.25, uLit) * pow(max(1.0 - facing, 0.0), 2.5);
   glass += smoothstep(0.93, 0.98, dot(reflect(look, n), normalize(vec3(-0.5, 0.66, 0.55)))) * 0.9;
   // The net that sailors tie round them.
   vec3 d = normalize(vAt);
   float turn = atan(d.z, d.x) * 1.2732;
   float high = asin(clamp(d.y, -1.0, 1.0)) * 2.2;
   float cord = min(abs(fract(turn + high) - 0.5), abs(fract(turn - high) - 0.5));
-  glass = mix(vec3(0.93, 0.84, 0.66) * lit, glass, smoothstep(0.035, 0.06, cord));
+  glass = mix(held(vec3(0.8, 0.68, 0.48), o, 1.0, 0.0, vWorld), glass, smoothstep(0.035, 0.06, cord));
   vec3 c = mix(cork, glass, uGlass);
-  c = mix(uWaterMid, c, exp(-max(0.0, -vView.z - 7.0) * 0.14));
+  c = mix(waterAt(normalize(vWorld - uEye)), c, exp(-max(0.0, -vView.z - 7.0) * 0.14));
   gl_FragColor = vec4(planned(c, edges(vBary) * 0.7, -vView.z), 1.0);
   #include <colorspace_fragment>
 }`;

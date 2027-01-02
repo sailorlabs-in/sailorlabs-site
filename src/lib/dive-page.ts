@@ -122,7 +122,7 @@ export function createDivePage(el: HTMLElement): Page {
       return {
         route,
         seats,
-        words: { ...reach[near], top: copies[near].getBoundingClientRect().top },
+        words: { ...reach[near], top: copies[near].getBoundingClientRect().top, bottom: copies[near].getBoundingClientRect().bottom },
         // On a phone the letter covers the boats, so their names wait until it has gone by.
         names: footer.getBoundingClientRect().top < screen,
         sheets: slots.map((slot, i) => ({ ...middle(slot.getBoundingClientRect()), approach: approach(y, holds[i + first], screen) })),

@@ -27,8 +27,6 @@ import { turnTo } from './trip';
 import { waveAt } from './waves';
 
 const BOAT_PAPERS = ['#ffffff', '#a9cdff', '#ffd23f', '#ff7a4d', '#ff9ad0'];
-/** Soft light on the paper itself, so the side facing you is never in the dark. */
-const FILL = new Vector3(-0.45, 0.75, 0.5).normalize();
 /** What the water mirrors is also on this layer, so the reflection can be drawn without the rest. */
 export const MIRRORED = 1;
 
@@ -91,12 +89,9 @@ export interface Vessel {
   scale: number;
 }
 
-/** What the paper boats and the coast are lit by. */
-export const paperUniforms = (shared: Shared) => ({ ...shared, uFill: { value: FILL }, uShade: colour(), uFlip: { value: 1 } });
-export type Paper = ReturnType<typeof paperUniforms>;
 
 /** Everything at the top: the sea and the sky, the boats on it, their wakes and what the water mirrors. */
-export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: Shared, paper: Paper, now: Moment, boats: number, small: boolean) {
+export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: Shared, now: Moment, boats: number, small: boolean) {
   const mirror = new WebGLRenderTarget(1, 1, { samples: 4 });
   const ripples = Array.from({ length: RIPPLES }, () => new Vector4(0, 0, -99, 0));
   const uniforms = {
@@ -113,7 +108,7 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
     uUnproject: { value: camera.projectionMatrixInverse },
     uCamera: { value: camera.matrixWorld },
   } satisfies Record<string, IUniform>;
-  const tinted: Record<keyof typeof PALETTES.day, { value: Color }> = { uDeep: uniforms.uDeep, uScatter: uniforms.uScatter, uZenith: uniforms.uZenith, uSkyTop: uniforms.uSkyTop, uHaze: shared.uHaze, uLightColor: shared.uLightColor, uShade: paper.uShade };
+  const tinted: Record<keyof typeof PALETTES.day, { value: Color }> = { uDeep: uniforms.uDeep, uScatter: uniforms.uScatter, uZenith: uniforms.uZenith, uSkyTop: uniforms.uSkyTop, uHaze: shared.uHaze, uLightColor: shared.uLightColor, uShade: shared.uShade };
 
   const sea = new Mesh(seaGeometry(small ? 80 : 130, small ? 80 : 120), new ShaderMaterial({ vertexShader: seaVertex, fragmentShader: seaFragment, uniforms, defines: { OCTAVES: small ? 13 : 19 }, side: DoubleSide }));
   sea.frustumCulled = false;
@@ -126,7 +121,7 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
 
   const folded = boatGeometry();
   function vessel(sheet: string, x: number, z: number, yaw: number, scale: number): Vessel {
-    const mesh = new Mesh(folded, new ShaderMaterial({ vertexShader: boatVertex, fragmentShader: boatFragment, uniforms: { ...paper, uPaper: { value: new Color(sheet) }, uApart: { value: 0 } }, side: DoubleSide }));
+    const mesh = new Mesh(folded, new ShaderMaterial({ vertexShader: boatVertex, fragmentShader: boatFragment, uniforms: { ...shared, uPaper: { value: new Color(sheet) }, uApart: { value: 0 } }, side: DoubleSide }));
     // Pieces fly well outside the folded shape.
     mesh.frustumCulled = false;
     mesh.layers.enable(MIRRORED);
@@ -291,7 +286,7 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
       if (!(odd || turned || stale || !now.dt)) return;
       stale = false;
       const mirrored = [...boats.map(({ mesh, x, z }) => ({ mesh, level: waveAt(x, z, now.time).y })), ...coast.mirrored.filter((m) => m.visible).map((mesh) => ({ mesh, level: coast.level(mesh, now.time) }))];
-      paper.uFlip.value = -1;
+      shared.uFlip.value = -1;
       const before = mirrored.map(({ mesh, level }) => {
         mesh.updateMatrix();
         const kept = mesh.matrix.clone();
@@ -313,7 +308,7 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
         mesh.matrixAutoUpdate = true;
         mesh.matrixWorldNeedsUpdate = true;
       });
-      paper.uFlip.value = 1;
+      shared.uFlip.value = 1;
     },
     mirror,
     resize(width: number, height: number) {

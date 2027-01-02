@@ -24,7 +24,7 @@ vec3 embossed(vec3 n, vec3 at, float high, float deep) {
 
 /**
  * Skin for everything in the water: scales, shell, hide and coral, worked out from where a pixel is on
- * the body. No pictures to load, and it stays sharp up close. Needs `noise`.
+ * the body. No pictures to load, and it stays sharp up close. Needs the kit.
  */
 export const skins = /* glsl */ `
 uniform vec4 uHide; // what kind, how fine, how deep, how wet
@@ -66,22 +66,7 @@ float relief(vec3 p) {
   float spots = smoothstep(0.6, 0.65, noise(q * 1.9 + 4.0) * 0.6 + noise(q * 4.4 + 9.0) * 0.3 + hair * 0.12);
   return 0.62 + (hair - 0.5) * 0.7 - spots * 0.72;
 }
-${embossed}
-/** Sunlight bent by the waves into a moving net. It falls on whatever faces up, and thins out with depth. */
-float caustics(vec3 at, float t) {
-  vec2 p = at.xz + at.y * 0.3;
-  float a = abs(noise(p * 1.5 + t * 0.24) - 0.5);
-  float b = abs(noise(p * 1.9 - t * 0.2 + 7.0) - 0.5);
-  return (smoothstep(0.1, 0.0, a) + smoothstep(0.1, 0.0, b)) * (0.28 + 0.72 * exp(at.y * 0.05));
-}
-/** The shine on something wet, with a little of the rainbow you see on fish. */
-vec3 shine(vec3 n, vec3 look, float gloss) {
-  float facing = max(dot(n, -look), 0.0);
-  vec3 half_ = normalize(normalize(vec3(-0.3, 0.9, 0.35)) - look);
-  float glint = pow(max(dot(n, half_), 0.0), 26.0);
-  vec3 film = 0.5 + 0.5 * cos(6.2832 * (facing * 1.4 + vec3(0.0, 0.33, 0.67)));
-  return (vec3(0.85, 0.95, 1.0) * glint * 0.75 + film * pow(1.0 - facing, 2.0) * 0.16) * gloss;
-}`;
+${embossed}`;
 
 /**
  * The skin of an octopus. It's read from a block of smooth noise, which also knows its own slope: a slope measured between

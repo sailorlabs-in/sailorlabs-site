@@ -5,9 +5,9 @@ import { ball, type Face, type Point, smooth, tube } from './rig';
 import { createSeal } from './seal';
 import type { Pose } from './journey';
 import { type Box, coastAt, type Dive, diveAt } from './open-water';
-import { noise, plan, water } from './shaders';
+import { LIGHT } from './kit';
 import { embossed, rounded } from './skins';
-import { waveAt, wavesToGLSL } from './waves';
+import { waveAt } from './waves';
 
 const { sin, cos, max, min, hypot, floor, PI } = Math;
 const TURN = 2 * PI;
@@ -40,26 +40,14 @@ void main() {
 }`;
 
 const landFragment = /* glsl */ `
-uniform vec3 uEye;
-uniform vec3 uFill;
-uniform vec3 uHaze;
-uniform vec3 uLightDir;
-uniform vec3 uLightColor;
-uniform vec3 uShade;
-uniform float uNight;
-uniform float uFlip; // -1 while drawing the reflection
-uniform float uTime;
 varying vec3 vWorld;
 varying vec3 vRest;
 varying vec3 vBary;
 varying vec3 vTint;
 varying vec3 vNormal;
 varying float vKind;
-${noise}
+${LIGHT}
 ${embossed}
-${wavesToGLSL()}
-${water}
-${plan}
 float three(vec2 p) { return noise(p) * 0.55 + noise(p * 2.1 + 3.7) * 0.28 + noise(p * 4.3 + 8.1) * 0.14; }
 /** Each kind returns its colour, and in w how high the surface stands there. */
 vec4 ground(vec3 p, float up) {
@@ -77,12 +65,12 @@ vec4 ground(vec3 p, float up) {
   vec4 c = mix(sand, grass, smoothstep(0.48, 0.72, p.y + (broad - 0.45) * 0.55));
   return mix(c, cliff, smoothstep(0.62, 0.46, up + (fine - 0.45) * 0.35) * smoothstep(0.5, 0.9, p.y));
 }
-uniform highp sampler3D uGrain;
+uniform highp sampler3D uBlock;
 /** The same bumps, looked up in a block made beforehand. Far cheaper, but too coarse for the biggest shapes. */
 float dust(vec3 p) {
   vec3 i = floor(p);
   vec3 f = p - i;
-  return texture(uGrain, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 48.0).r;
+  return texture(uBlock, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 48.0).r;
 }
 float grain3(vec3 p) {
   vec3 i = floor(p);
@@ -192,29 +180,27 @@ void main() {
   // Rough up close. From afar the bumps are finer than a pixel, so they go.
   vec3 smoothed = n;
   if (made.w > 0.0) n = embossed(n, vWorld, made.w * exp(-dist * 0.012), 1.0);
-  float lit = smoothstep(-0.5, 0.85, dot(n, uFill * up));
-  vec3 c = made.rgb * mix(uShade, vec3(1.0), lit);
+  vec3 up_ = up;
+  float leaf = step(3.5, vKind) * step(vKind, 4.5);
+  vec3 c = lit(made.rgb, n, 1.0, leaf * 0.9, vWorld);
   float ahead = max(dot(look, uLightDir), 0.0);
   // The sun is behind it all, so it shines through leaves and catches edges.
   if (vKind > 3.5 && vKind < 4.5) c += made.rgb * vec3(1.0, 1.05, 0.5) * uLightColor * ahead * (0.35 + 0.3 * abs(dot(n, uLightDir)));
-  c += uLightColor * pow(1.0 - max(dot(n, -look), 0.0), 3.0) * ahead * mix(0.32, 0.5, uNight);
-  c *= mix(1.0, 0.34, uNight);
+  c += uLightColor * pow(1.0 - clamp(dot(n, -look), 0.0, 1.0), 3.0) * ahead * mix(0.32, 0.5, uNight);
   // Dark and wet where the waves reach, with a line of weed and a little foam.
   float wash = 1.0;
-  float wet = 0.0;
+  float damp = 0.0;
   if (uFlip > 0.0 && vWorld.y < 1.2) {
     wash = vWorld.y - seaHeight(vWorld.xz, uTime);
-    wet = 1.0 - smoothstep(0.02, 0.35, wash + (noise(vRest.xz * 6.0) - 0.5) * 0.16);
-    c *= 1.0 - 0.42 * wet;
+    damp = 1.0 - smoothstep(0.02, 0.35, wash + (noise(vRest.xz * 6.0) - 0.5) * 0.16);
+    c *= 1.0 - 0.42 * damp;
     c = mix(c, vec3(0.93, 0.97, 1.0) * mix(1.0, 0.4, uNight), smoothstep(0.045, 0.0, abs(wash - 0.012)) * smoothstep(0.4, 0.75, noise(vRest.xz * 8.0 + uTime * 0.2)) * 0.5);
   }
-  if (gloss + wet > 0.0) c += uLightColor * pow(max(dot(reflect(look, normalize(n + smoothed * 2.5)), normalize(uFill * up + vec3(0.0, 0.4 * uFlip, 0.0))), 0.0), 22.0) * (gloss + wet * 0.35) * mix(0.8, 0.3, uNight);
-  c = mix(c, uHaze, smoothstep(18.0, 210.0, dist) * 0.92);
-  if (uEye.y < 0.0) c = mix(waterAt(look), c, clarity(dist));
+  if (gloss + damp > 0.0) c += uLightColor * pow(max(dot(reflect(look, normalize(n + smoothed * 2.5)), normalize(FILL * up_ + vec3(0.0, 0.4 * uFlip, 0.0))), 0.0), 22.0) * (gloss + damp * 0.35) * mix(0.8, 0.3, uNight);
   // Where the triangles are smaller than a few pixels, their outlines would fill the drawing in.
   vec3 step3 = fwidth(vBary);
   float line = edges(vBary) * (1.0 - smoothstep(0.12, 0.4, max(step3.x, max(step3.y, step3.z))));
-  gl_FragColor = vec4(planned(c, line * exp(-dist * 0.012), dist), 1.0);
+  gl_FragColor = sea(c, vWorld, line * exp(-dist * 0.012));
   #include <colorspace_fragment>
 }`;
 
@@ -564,7 +550,7 @@ function grains() {
 /** The coast: what stands round the open sea by day and by night. */
 export function createShore(scene: Scene, shared: Record<string, IUniform>) {
   const grain = grains();
-  const material = new ShaderMaterial({ vertexShader: landVertex, fragmentShader: landFragment, uniforms: { ...shared, uGrain: { value: grain } }, side: DoubleSide });
+  const material = new ShaderMaterial({ vertexShader: landVertex, fragmentShader: landFragment, uniforms: { ...shared, uBlock: { value: grain } }, side: DoubleSide });
   const [land, islets, rocks, horizon, far, tail] = [bigIsland, islet, skerry, hills, sails, fluke].map((make) => {
     const mesh = new Mesh(build(make()), material);
     mesh.frustumCulled = false;

@@ -7,7 +7,7 @@ import type { Moment, Shared } from './moment';
 import { PARTS, type PartKind, SCREEN } from './parts';
 import type { Spot } from './places';
 import { BED, seabed } from './sand';
-import { plan, quiet, water as waterGLSL } from './shaders';
+import { LIGHT } from './kit';
 import { HIDE } from './skins';
 import type { StopName } from './stops';
 import { type Beat, CLOSED, type Hop, hopAt, lookAt } from './tour';
@@ -66,7 +66,7 @@ uniform float uGrown;
 uniform float uPulse; // where the light is, or below zero
 varying float vAlong;
 varying vec3 vNormal;
-varying float vAway;
+varying vec3 vWorld;
 vec3 on(float t) { return mix(mix(uFrom, uBend, t), mix(uBend, uTo, t), t); }
 void main() {
   float t = 0.5 + (along - 0.5) * uGrown;
@@ -77,8 +77,8 @@ void main() {
   float swell = uPulse < 0.0 ? 0.0 : exp(-pow((t - uPulse) * 9.0, 2.0));
   vec4 view = modelViewMatrix * vec4(on(t) + n * (0.034 + 0.03 * swell), 1.0);
   vAlong = t;
-  vNormal = normalMatrix * n;
-  vAway = -view.z;
+  vNormal = mat3(modelMatrix) * n;
+  vWorld = (modelMatrix * vec4(on(t) + n * (0.034 + 0.03 * swell), 1.0)).xyz;
   gl_Position = projectionMatrix * view;
 }`;
 
@@ -88,31 +88,27 @@ uniform float uLive; // part of the step being read
 uniform float uDim;
 varying float vAlong;
 varying vec3 vNormal;
-varying float vAway;
-${waterGLSL}
-${quiet}
-${plan}
+varying vec3 vWorld;
+${LIGHT}
 void main() {
   vec3 n = normalize(vNormal);
-  float lit = 0.55 + 0.45 * clamp(dot(n, normalize(vec3(-0.4, 0.65, 0.68))), 0.0, 1.0);
-  vec3 c = mix(vec3(0.42, 0.62, 0.92), vec3(0.78, 0.9, 1.0), uLive) * lit;
+  vec3 c = held(mix(vec3(0.42, 0.62, 0.92), vec3(0.78, 0.9, 1.0), uLive), n, 1.0, 0.0, vWorld);
   float near = uPulse < 0.0 ? 0.0 : exp(-pow((vAlong - uPulse) * 7.0, 2.0));
   c = mix(c, vec3(1.0, 0.95, 0.72), near);
-  c = mix(c, uWaterMid, max(uDim, min(1.0, hushed() * 1.15)));
-  gl_FragColor = vec4(planned(c, 1.0, vAway), 1.0);
+  vec3 look = vWorld - uEye;
+  c = mix(c, waterAt(normalize(look)) * 0.8, max(uDim, calmHere()));
+  gl_FragColor = vec4(planned(c, 1.0, length(look)), 1.0);
   #include <colorspace_fragment>
 }`;
 
 const printVertex = /* glsl */ `
 varying vec2 vUv;
-varying vec3 vView;
-varying vec3 vNormal;
+varying vec3 vWorld;
 void main() {
-  vec4 view = modelViewMatrix * vec4(position, 1.0);
+  vec4 world = modelMatrix * vec4(position, 1.0);
   vUv = uv;
-  vView = view.xyz;
-  vNormal = normalMatrix * normal;
-  gl_Position = projectionMatrix * view;
+  vWorld = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
 const printFragment = /* glsl */ `
@@ -120,17 +116,15 @@ uniform sampler2D uPrint;
 uniform vec2 uCrop;
 uniform float uDim;
 varying vec2 vUv;
-varying vec3 vView;
-varying vec3 vNormal;
-${waterGLSL}
-${quiet}
-${plan}
+varying vec3 vWorld;
+${LIGHT}
 void main() {
   // The top of the page, as much of it as fits.
   vec3 c = texture2D(uPrint, vec2(vUv.x, 1.0) - vec2(0.0, 1.0 - vUv.y) * uCrop).rgb;
-  c *= 0.82 + 0.18 * max(dot(normalize(vNormal), normalize(vec3(-0.4, 0.65, 0.68))), 0.0);
-  c = mix(c, uWaterMid, max(uDim, min(1.0, hushed() * 1.15)));
-  gl_FragColor = vec4(planned(c, 0.0, -vView.z), 1.0);
+  vec3 look = vWorld - uEye;
+  c = mix(c, waterAt(normalize(look)) * 0.8, max(uDim, calmHere()));
+  // No alpha: the finishing pass leaves a screenshot as it is.
+  gl_FragColor = vec4(planned(c, 0.0, length(look)), uBare);
   #include <colorspace_fragment>
 }`;
 
@@ -231,8 +225,7 @@ export function createModels(scene: Scene, camera: PerspectiveCamera, shared: Sh
           uInk: { value: new Color(kind.ink) },
           uMark: { value: new Vector4(...kind.mark) },
           uGaze: { value: new Vector3(...kind.gaze) },
-          uAir: { value: 0 },
-          uHush: { value: 0.85 },
+          uThin: { value: 0 },
           uHide: { value: new Vector4(...kind.hide) },
         },
       }),

@@ -235,7 +235,7 @@ function clips() {
 
 /** An octopus on the seabed. It puts an arm up when a question is opened, and changes colour to suit. */
 export function createOctopus(scene: Scene, shared: Record<string, IUniform>, den: { x: number; z: number }, size: number, ground: (x: number, z: number) => number) {
-  const { mesh, mood, bone } = rig(joints, parts(), shared, 0.88, [HIDE.soft, 5, 1, 0.55]);
+  const { mesh, mood, bone } = rig(joints, parts(), shared, [HIDE.soft, 5, 1, 0.55]);
   // It sits square on the slope it's on.
   const lean = (dx: number, dz: number) => (ground(den.x + dx, den.z + dz) - ground(den.x - dx, den.z - dz)) / (2 * Math.hypot(dx, dz));
   const upright = new Vector3(-lean(0.6, 0), 1, -lean(0, 0.6)).normalize();

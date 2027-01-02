@@ -1,96 +1,8 @@
+import { COMMON, LIGHT } from './kit';
 import { PLEATS } from './paper';
-import { wavesToGLSL } from './waves';
 
 export const RIPPLES = 10;
 export const MAX_BOATS = 6;
-
-export const noise = /* glsl */ `
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
-float fbm(vec2 p) {
-  float sum = 0.0;
-  float size = 0.5;
-  for (int i = 0; i < 5; i++) {
-    sum += size * noise(p);
-    p = mat2(1.6, 1.2, -1.2, 1.6) * p;
-    size *= 0.5;
-  }
-  return sum;
-}`;
-
-/** Colour of open water in any direction, and which side of the surface a pixel starts on. */
-export const water = /* glsl */ `
-uniform vec3 uWaterTop;
-uniform vec3 uWaterMid;
-uniform vec3 uWaterLow;
-vec3 waterAt(vec3 d) {
-  return d.y > 0.0 ? mix(uWaterMid, uWaterTop, smoothstep(0.0, 0.85, d.y)) : mix(uWaterMid, uWaterLow, smoothstep(0.0, 0.7, -d.y));
-}
-float clarity(float dist) { return exp(-dist * 0.062); }`;
-
-/** How near a pixel is to the words on the page: things in the water go quiet there. */
-export const quiet = /* glsl */ `
-uniform vec4 uQuiet; // quiet left of x, right of y and below z, in pixels; and how much
-float hushed() {
-  float left = 1.0 - smoothstep(uQuiet.x - 140.0, uQuiet.x, gl_FragCoord.x);
-  float right = smoothstep(uQuiet.y, uQuiet.y + 140.0, gl_FragCoord.x);
-  float low = 1.0 - smoothstep(uQuiet.z - 140.0, uQuiet.z, gl_FragCoord.y);
-  return max(max(left, right), low) * uQuiet.w;
-}`;
-
-/**
- * The blueprint: the same scene drawn as lines. It spreads from the eye, so uPlan is how many
- * metres it has reached. `line` is 1 on an edge.
- */
-export const plan = /* glsl */ `
-uniform float uPlan;
-vec3 planned(vec3 c, float line, float away) {
-  if (uPlan <= 0.0) return c;
-  float ahead = uPlan - away;
-  vec3 drawn = mix(vec3(0.008, 0.075, 0.34), vec3(0.42, 0.66, 1.0), line * (0.25 + 0.75 * exp(-away * 0.03)));
-  c = mix(c, drawn, smoothstep(0.0, 0.4, ahead));
-  return c + vec3(0.5, 0.8, 1.0) * exp(-abs(ahead) * 2.2) * 0.8;
-}
-float edges(vec3 bary) {
-  vec3 e = smoothstep(vec3(0.0), fwidth(bary) * 1.3, bary);
-  return 1.0 - min(min(e.x, e.y), e.z);
-}
-/** One line every so many metres, always a pixel or so wide, gone where they'd crowd together. */
-float ruled(float at, float gap) {
-  float x = at / gap;
-  float w = max(fwidth(x), 0.00001);
-  return (1.0 - smoothstep(0.0, w * 1.3, abs(fract(x - 0.5) - 0.5))) * (1.0 - smoothstep(0.12, 0.4, w));
-}
-float globe(vec3 d) { return max(ruled(asin(clamp(d.y, -1.0, 1.0)), 0.1309), ruled(atan(d.x, -d.z), 0.1309)) * 0.42; }`;
-
-/** Shafts of light, fanning out from where the sun meets the surface. Needs noise and water. */
-const rays = /* glsl */ `
-uniform float uRays;
-float shafts(vec3 d) {
-  vec3 sun = normalize(vec3(0.22, 0.86, -0.46));
-  vec3 a = normalize(cross(sun, vec3(0.0, 0.0, 1.0)));
-  vec3 b = cross(sun, a);
-  float angle = atan(dot(d, a), dot(d, b));
-  float beam = noise(vec2(angle * 7.0, uTime * 0.16)) * noise(vec2(angle * 17.0 + 9.0, uTime * 0.23 + 4.0));
-  return smoothstep(0.14, 0.7, beam) * pow(max(dot(d, sun), 0.0), 1.6);
-}
-vec3 openWater(vec3 d) { return waterAt(d) + vec3(0.32, 0.72, 1.0) * shafts(d) * uRays; }`;
-
-/** Above zero where the lens is under. The lens is a dome in front of the eye, so the waterline crosses the picture. */
-const lens = /* glsl */ `
-float wetness(vec3 eye, vec3 d, float t) {
-  vec3 glass = eye + d * 1.5;
-  return seaHeight(glass.xz, t) - glass.y;
-}`;
 
 /** Rings that spread from the wake and from taps. Returns height, then slope. */
 const ripples = /* glsl */ `
@@ -111,9 +23,8 @@ vec3 rippleAt(vec2 p) {
 }`;
 
 export const seaVertex = /* glsl */ `
-uniform float uTime;
+${COMMON}
 varying vec3 vWorld;
-${wavesToGLSL()}
 ${ripples}
 void main() {
   vec3 p = position;
@@ -123,27 +34,16 @@ void main() {
 }`;
 
 export const seaFragment = /* glsl */ `
-uniform float uTime;
-uniform float uNight;
-uniform vec3 uLightDir;
-uniform vec3 uLightColor;
-uniform vec3 uEye;
+${LIGHT}
 uniform vec3 uDeep;
 uniform vec3 uScatter;
 uniform vec3 uZenith;
-uniform vec3 uHaze;
 uniform vec4 uBoats[${MAX_BOATS}]; // x, z, heading, size
 uniform int uBoatCount;
 uniform sampler2D uMirror;
 uniform vec2 uScreen;
 varying vec3 vWorld;
-${wavesToGLSL()}
 ${ripples}
-${noise}
-${water}
-${plan}
-${rays}
-${lens}
 
 /** Slope of the small waves. Any wave finer than a pixel is left out, so nothing shimmers. */
 vec2 chop(vec2 p, float footprint) {
@@ -184,10 +84,14 @@ void main() {
     // From below you see the sky through a round window, and the deep mirrored outside it.
     vec2 lean = seaSlope(p, uTime) + chop(p, footprint) * 1.5 + rippleAt(p).yz;
     vec3 down = normalize(vec3(lean.x, -1.0, lean.y));
-    float window = smoothstep(0.5, 0.86, dot(down, v));
-    vec3 seen = mix(waterAt(reflect(-v, down)) * 1.25, mix(uHaze, uLightColor, 0.35), window * mix(0.85, 0.4, uNight));
-    seen += uLightColor * pow(max(dot(refract(-v, down, 1.33), uLightDir), 0.0), 60.0) * 0.8;
-    gl_FragColor = vec4(planned(mix(openWater(-v), seen, clarity(dist)), swell, dist), 1.0);
+    float facing = dot(down, v);
+    float window = smoothstep(0.655, 0.72, facing);
+    vec3 out_ = refract(-v, down, 1.33);
+    vec3 above = mix(uHaze, uZenith, smoothstep(0.1, 0.9, out_.y)) + uLightColor * (pow(max(dot(out_, uLightDir), 0.0), 90.0) * 2.0 + pow(max(dot(out_, uLightDir), 0.0), 7.0) * 0.35);
+    vec3 within = waterAt(reflect(-v, down)) * 1.3 + uWaterTop * 0.35 * smoothstep(0.1, 0.5, length(lean));
+    vec3 seen = mix(within, above, window) + vec3(0.8, 0.95, 1.0) * exp(-pow((facing - 0.67) * 22.0, 2.0)) * 0.25 * (1.0 - 0.7 * uNight);
+    vec3 c = mix(openWater(-v), seen, exp(-dist * uMurk * 0.8));
+    gl_FragColor = vec4(planned(calmed(c, -v), swell, dist), 1.0);
     #include <colorspace_fragment>
     return;
   }
@@ -200,7 +104,7 @@ void main() {
   // Far waves hide each other, so on average you see their fronts.
   n = normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.55 * smoothstep(6.0, 80.0, dist)));
 
-  float facing = max(dot(n, v), 0.0);
+  float facing = clamp(dot(n, v), 0.0, 1.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
   fresnel = min(fresnel, 0.82);
 
@@ -277,21 +181,10 @@ void main() {
 }`;
 
 export const skyFragment = /* glsl */ `
-uniform float uTime;
-uniform float uNight;
-uniform vec3 uLightDir;
-uniform vec3 uLightColor;
+${LIGHT}
 uniform vec3 uSkyTop;
 uniform vec3 uZenith;
-uniform vec3 uHaze;
-uniform vec3 uEye;
 varying vec3 vDir;
-${noise}
-${wavesToGLSL()}
-${water}
-${plan}
-${rays}
-${lens}
 
 /** Where a heap of cloud can be: flat underneath, billowing on top. */
 float heapBody(vec2 p, float n) {
@@ -318,11 +211,11 @@ float heap(vec2 p, float n, int layers) {
 
 void main() {
   vec3 d = normalize(vDir);
-  float wet = wetness(uEye, d, uTime);
-  if (wet > 0.0) {
-    vec3 deep = openWater(d);
+  float under = wetness(uEye, d, uTime);
+  if (under > 0.0) {
+    vec3 deep = calmed(openWater(d), d);
     // The bright lip where the water climbs the glass.
-    deep = mix(deep, vec3(0.86, 0.94, 1.0), (1.0 - smoothstep(0.0, 0.022, wet)) * 0.8);
+    deep = mix(deep, vec3(0.86, 0.94, 1.0), (1.0 - smoothstep(0.0, 0.022, under)) * 0.8);
     gl_FragColor = vec4(planned(deep, globe(d), 70.0), 1.0);
     #include <colorspace_fragment>
     return;
@@ -358,12 +251,12 @@ void main() {
       float body = heap(at, n, 7);
       if (body <= 0.0) continue;
       // Compare with points nearer the sun: less cloud there means this side is lit.
-      float lit = clamp(0.6 + (body - heap(at + sunwards, n, 5)) * 2.3, 0.0, 1.0);
+      float sunny = clamp(0.6 + (body - heap(at + sunwards, n, 5)) * 2.3, 0.0, 1.0);
       // Crisp on the sunny side and soft underneath, where a hard rim looks cut out.
-      float edge = smoothstep(0.0, mix(0.42, 0.1, lit), body);
-      vec3 puff = mix(shaded, vec3(1.0, 0.985, 0.95), lit);
+      float edge = smoothstep(0.0, mix(0.42, 0.1, sunny), body);
+      vec3 puff = mix(shaded, vec3(1.0, 0.985, 0.95), sunny);
       // Light comes through where it's thin, most of all in front of the sun.
-      puff += uLightColor * lit * (1.0 - smoothstep(0.0, 0.2, body)) * (0.1 + 0.5 * pow(near, 12.0));
+      puff += uLightColor * sunny * (1.0 - smoothstep(0.0, 0.2, body)) * (0.1 + 0.5 * pow(near, 12.0));
       puff = mix(puff, uHaze, (0.62 - n * 0.16) * exp(-up * 9.0));
       c = mix(c, puff, edge * (0.97 - n * 0.05));
     }
@@ -409,6 +302,15 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+/** Real paper: long fibres, a little cloudiness where the pulp lay thicker, and the tooth of the sheet. */
+export const paper = /* glsl */ `
+vec3 fibres(vec3 base, vec2 p) {
+  float seen = 1.0 - smoothstep(0.2, 0.9, length(fwidth(p)) * 60.0);
+  float pulp = noise(p * 3.1 + 7.0) * 0.6 + noise(p * 9.0 + 3.0) * 0.4 - 0.5;
+  float tooth = noise(vec2(p.x * 90.0, p.y * 22.0)) * 0.5 + noise(vec2(p.x * 31.0, p.y * 120.0) + 9.0) * 0.5 - 0.5;
+  return base * (1.0 + pulp * 0.1 + tooth * 0.13 * seen);
+}`;
+
 const spin = /* glsl */ `
 vec3 spin(vec3 p, vec3 axis, float a) {
   return p * cos(a) + cross(axis, p) * sin(a) + axis * dot(axis, p) * (1.0 - cos(a));
@@ -432,32 +334,19 @@ void main() {
 }`;
 
 export const boatFragment = /* glsl */ `
-uniform vec3 uEye;
-uniform vec3 uFill;
 uniform vec3 uPaper;
-uniform vec3 uShade;
-uniform float uFlip; // -1 while drawing the reflection
-uniform float uTime;
 varying vec3 vWorld;
 varying vec3 vBary;
-${noise}
-${wavesToGLSL()}
-${water}
-${plan}
-${lens}
+${LIGHT}
+${paper}
 void main() {
   vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   if (dot(n, uEye - vWorld) < 0.0) n = -n;
-  // Paper lets some light through, so the far side is never fully dark.
-  float k = smoothstep(-0.55, 0.75, dot(n, uFill * vec3(1.0, uFlip, 1.0)));
-  k -= (noise(vWorld.xy * 38.0) + noise(vWorld.zy * 61.0) - 1.0) * 0.045;
-  vec3 c = mix(uPaper * uShade, uPaper, clamp(k, 0.0, 1.0));
   vec3 e = smoothstep(vec3(0.0), fwidth(vBary) * 1.4, vBary);
-  c = mix(c, uPaper, (1.0 - min(min(e.x, e.y), e.z)) * 0.4);
-  vec3 look = vWorld - uEye;
-  float away = length(look);
-  if (uFlip > 0.0 && wetness(uEye, look / away, uTime) > 0.0) c = mix(waterAt(look / away), c * 0.8, clarity(away));
-  gl_FragColor = vec4(planned(c, edges(vBary) * 1.6, away), 1.0);
+  float crease = 1.0 - min(min(e.x, e.y), e.z);
+  vec3 sheet = fibres(uPaper, vec2(vWorld.x + vWorld.z * 0.6, vWorld.y * 1.1 - vWorld.z * 0.4));
+  vec3 c = lit(sheet * (1.0 + 0.16 * crease), n, 1.0, 0.45, vWorld);
+  gl_FragColor = sea(c, vWorld, edges(vBary) * 1.6);
   #include <colorspace_fragment>
 }`;
 
@@ -481,19 +370,16 @@ void main() {
 }`;
 
 export const speckFragment = /* glsl */ `
-uniform vec3 uLightColor;
 varying float vShow;
 varying float vRound;
-${quiet}
+${LIGHT}
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
   float speck = 1.0 - smoothstep(0.2, 1.0, r);
   float bubble = smoothstep(0.55, 0.9, r) * (1.0 - smoothstep(0.9, 1.0, r)) + (1.0 - smoothstep(0.0, 0.22, length(gl_PointCoord - vec2(0.36, 0.34)))) * 0.8;
   float show = vShow * 0.55;
-  #ifdef HUSHED
-    show *= 1.0 - 0.9 * hushed();
-  #endif
-  gl_FragColor = vec4(uLightColor, mix(speck, bubble, step(0.72, vRound)) * show);
+  show *= 1.0 - 0.94 * calmHere();
+  gl_FragColor = vec4(mix(uLightColor, uWaterTop + 0.25, 0.6) * 0.8, mix(speck, bubble, step(0.72, vRound)) * show);
   #include <colorspace_fragment>
 }`;
 
@@ -504,7 +390,8 @@ uniform float uTime;
 uniform float uAspect;
 uniform float uSlack;
 varying vec2 vUv;
-varying vec3 vNormalView;
+varying vec3 vTurned;
+varying vec3 vWorld;
 varying float vAway;
 void main() {
   vUv = uv;
@@ -516,9 +403,10 @@ void main() {
   float sway = uv.x * 5.0 + uv.y * 2.2 - uTime * 1.1;
   vec3 p = vec3(at.x, position.y / uAspect, at.y + sin(sway) * uSlack);
   vec2 crease = normalize(b - a);
-  vNormalView = normalize(normalMatrix * vec3(-crease.y - cos(sway) * 5.0 * uSlack, -cos(sway) * 2.2 * uSlack, crease.x));
+  vTurned = normalize(mat3(modelMatrix) * vec3(-crease.y - cos(sway) * 5.0 * uSlack, -cos(sway) * 2.2 * uSlack, crease.x));
   vec4 view = modelViewMatrix * vec4(p, 1.0);
   vAway = -view.z;
+  vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
   gl_Position = projectionMatrix * view;
 }`;
 
@@ -530,41 +418,44 @@ uniform float uSoak;
 uniform float uAspect;
 uniform float uCorner;
 uniform float uNear;
-${noise}
-${water}
-${plan}
+${LIGHT}
+${paper}
 varying vec2 vUv;
-varying vec3 vNormalView;
+varying vec3 vTurned;
+varying vec3 vWorld;
 varying float vAway;
 void main() {
   // One corner is turned down.
   vec2 fromCorner = vec2(1.0 - vUv.x, (1.0 - vUv.y) / uAspect);
   float cut = fromCorner.x + fromCorner.y - uCorner;
   if (cut < 0.0) discard;
-  vec3 n = normalize(vNormalView);
+  vec3 n = normalize(vTurned);
   if (!gl_FrontFacing) n = -n;
-  float lit = 0.38 + 0.62 * clamp(dot(n, normalize(vec3(-0.25, 0.3, 0.92))) / 0.92, 0.0, 1.0);
-  vec3 c = vec3(0.93, 0.96, 1.0);
+  // Shaded by how far it's turned from you, so that flat on, the picture has exactly its own colours.
+  float turned = 0.38 + 0.62 * clamp(dot(n, normalize(uEye - vWorld)) * 1.06, 0.0, 1.0);
+  vec3 blank = fibres(vec3(0.93, 0.95, 0.97), vUv * vec2(4.0, 4.0 / uAspect));
+  vec3 c = blank;
   if (gl_FrontFacing) {
     vec3 print = texture2D(uPrint, vUv).rgb;
     if (uSoak > 0.0) {
       vec2 from = (vUv - vec2(0.0, 0.35)) * vec2(1.0, 1.0 / uAspect);
-      float wet = uSoak * 1.5 - length(from) - 0.16 * noise(vUv * 9.0) - 0.05 * noise(vUv * 40.0);
-      print = mix(print, texture2D(uNext, vUv).rgb, smoothstep(0.0, 0.03, wet));
-      print += vec3(0.25, 0.5, 0.9) * exp(-abs(wet) * 45.0) * (1.0 - uSoak);
+      float soaked = uSoak * 1.5 - length(from) - 0.16 * noise(vUv * 9.0) - 0.05 * noise(vUv * 40.0);
+      print = mix(print, texture2D(uNext, vUv).rgb, smoothstep(0.0, 0.03, soaked));
+      print += vec3(0.25, 0.5, 0.9) * exp(-abs(soaked) * 45.0) * (1.0 - uSoak);
     }
     c = mix(c, print, uPrinted);
   }
   if (max(fromCorner.x, fromCorner.y) < uCorner) c = vec3(0.4, 0.61, 1.0) * (0.8 + 0.2 * smoothstep(0.0, uCorner, cut));
-  c *= lit;
-  c = mix(uWaterMid, c, exp(-max(0.0, vAway - uNear) * 0.13));
+  c *= turned;
+  c = mix(waterAt(normalize(vWorld - uEye)), c, exp(-max(0.0, vAway - uNear) * 0.13));
   if (uPlan > 0.0) {
     // Its creases and its outline, with the picture traced faintly.
     vec2 rim = min(vUv, 1.0 - vUv) / fwidth(vUv);
     float line = max(ruled(vUv.x, 1.0 / ${PLEATS}.0), 1.0 - smoothstep(1.0, 2.2, min(rim.x, rim.y)));
     c = planned(c, max(line, dot(c, vec3(0.3, 0.5, 0.2)) * 0.62), max(vAway - 4.0, 0.0));
   }
-  gl_FragColor = vec4(c, 1.0);
+  // No alpha: the finishing pass leaves a screenshot as it is.
+  gl_FragColor = vec4(c, uBare);
   #include <colorspace_fragment>
 }`;
 
@@ -582,7 +473,8 @@ uniform float uText; // which side the words are on: -1 left, 1 right, 0 underne
 uniform float uOut; // 0 still inside, 1 circling
 uniform float uSize;
 uniform vec4 uBoat; // the submarine seen from the camera, and how much room it needs
-varying vec3 vView;
+uniform mat4 uFrame;
+varying vec3 vWorld;
 varying vec3 vBary;
 varying vec3 vTint;
 ${spin}
@@ -617,31 +509,27 @@ void main() {
   float gap = max(length(off), 0.001);
   middle += off / gap * (pow(gap * gap * gap + uBoat.w * uBoat.w * uBoat.w, 1.0 / 3.0) - gap) * mine;
   vec3 view = middle + p * uSize * (0.75 + 0.5 * abs(seed.w)) * smoothstep(0.12, 0.6, mine);
-  vView = view;
+  vWorld = (uFrame * vec4(view, 1.0)).xyz;
   vBary = bary;
   vTint = tint;
   gl_Position = projectionMatrix * vec4(view, 1.0);
 }`;
 
 export const tokenFragment = /* glsl */ `
-varying vec3 vView;
+varying vec3 vWorld;
 varying vec3 vBary;
 varying vec3 vTint;
-${water}
-${quiet}
-${plan}
+${LIGHT}
+${paper}
 void main() {
-  vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
-  if (dot(n, vView) > 0.0) n = -n;
-  float lit = 0.45 + 0.6 * clamp(dot(n, normalize(vec3(-0.35, 0.6, 0.72))), 0.0, 1.0);
+  vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  if (dot(n, uEye - vWorld) < 0.0) n = -n;
   vec3 e = smoothstep(vec3(0.0), fwidth(vBary) * 1.4, vBary);
-  vec3 c = vTint * mix(vec3(0.62, 0.76, 1.0), vec3(1.0), lit) * lit;
-  c = mix(c, vTint, (1.0 - min(min(e.x, e.y), e.z)) * 0.3);
-  c = mix(uWaterMid, c, exp(-max(0.0, -vView.z - 5.4) * 0.22));
-  #ifdef HUSHED
-    c = mix(c, uWaterMid, 0.85 * hushed());
-  #endif
-  gl_FragColor = vec4(planned(c, edges(vBary), -vView.z), 1.0);
+  vec3 sheet = fibres(vTint, vBary.xy * 0.9 + vBary.z * 0.3);
+  vec3 c = held(sheet * (1.0 + 0.18 * (1.0 - min(min(e.x, e.y), e.z))), n, 1.0, 0.45, vWorld);
+  vec3 look = vWorld - uEye;
+  c = mix(c, waterAt(normalize(look)), (1.0 - exp(-max(length(look) - 5.0, 0.0) * 0.12)) * 0.8);
+  gl_FragColor = vec4(planned(calmed(c, normalize(look)), edges(vBary), length(look)), 1.0);
   #include <colorspace_fragment>
 }`;
 

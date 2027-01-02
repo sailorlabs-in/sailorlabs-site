@@ -1,22 +1,24 @@
 import { Color, Mesh, PerspectiveCamera, Points, Scene, Vector2, Vector3, Vector4, WebGLRenderer } from 'three';
 import type { Charm } from './charms';
 import { createCity, type Look } from './city';
+import { createFinish } from './finish';
 import { createHeld, type Print, type Spaces } from './held';
 import { type Pose, poseAt } from './journey';
+import { setDetail } from './kit';
 import { createLife } from './life';
 import { createModels, type Model, type Reading, UNREAD } from './models';
 import { createShared, type Moment } from './moment';
 import { submarineRoom, surfacedAt } from './mooring';
 import { createOctopus } from './octopus';
 import { DIVE, NOWHERE, type PlaceId, spotsOf } from './places';
-import { createSharpness } from './quality';
+import { chipOf, createSharpness, qualityFor } from './quality';
 import { BED, DEN, seabed } from './sand';
 import { createShore } from './shore';
 import type { Ball, Wall } from './shy';
 import { createSpecks } from './specks';
 import { DEEPEST, NEARBY, posesFor, type Seat, seatAt, type StopName, STOPS } from './stops';
 import { createSubmarine } from './submarine';
-import { createSurface, paperUniforms } from './surface';
+import { createSurface } from './surface';
 import { secondsFor, type Trip, tripAt, type View3 } from './trip';
 import { waveAt } from './waves';
 
@@ -31,7 +33,7 @@ export interface DiveView extends Spaces {
   /** Position on the route, see journey.ts. */
   route: number;
   /** Where the words at the nearest stop are, in pixels. */
-  words: { left: number; right: number; top: number };
+  words: { left: number; right: number; top: number; bottom: number };
   /** Where the page has room for the submarine, at the stops that keep some. */
   seats: Partial<Record<StopName, Seat>>;
   /** Whether there's room for the names of the boats. */
@@ -72,8 +74,25 @@ interface Options {
   onLost: (lost: boolean) => void;
 }
 
-/** Colours for shallow, then deep, water. */
-const WATER = { uWaterTop: ['#3488e0', '#0f4aa8'], uWaterMid: ['#0a4db4', '#0b2f78'], uWaterLow: ['#083a94', '#07173a'] } as const;
+/** The water by depth, in metres: looking up, straight ahead and down. Turquoise, then blue, then near-black with violet in it. */
+const WATER: readonly (readonly [deep: number, top: string, mid: string, low: string])[] = [
+  [0, '#8fe3ea', '#2fa6c6', '#0d5f96'],
+  [5, '#6fd6dd', '#1b8db5', '#0b4f86'],
+  [8, '#4cc0d2', '#1479ab', '#0a4379'],
+  [14, '#2f9ac4', '#0f5f9c', '#08346a'],
+  [20, '#1f78b4', '#0c4a86', '#07285a'],
+  [27, '#155a9a', '#0a3872', '#061d48'],
+  [34, '#0f4280', '#0a295c', '#0d1238'],
+  [42, '#0c3166', '#081d48', '#060f2c'],
+];
+/** The same by moonlight. */
+const MOONLIT: typeof WATER = [
+  [0, '#2d5d96', '#0e3468', '#071d45'],
+  [17, '#28548f', '#0c2d5f', '#07193f'],
+  [42, '#0c3166', '#081d48', '#060f2c'],
+];
+/** How far the city is from the way down, and where the middle of its glow is. */
+const CITY = { x: 0, y: -40, z: -30 };
 const at = (name: StopName) => STOPS.indexOf(name);
 const [FIRST, THEMES, PROJECTS, QUESTIONS, NIGHT] = [at('blogforge'), at('cybercitylight'), at('projects'), at('questions'), at('contact')];
 /** Just off the seabed on the way up, the sky above changes from day to night. */
@@ -95,11 +114,13 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   const small = Math.min(window.innerWidth, window.innerHeight) < 600;
   const now: Moment = { time: 4, dt: 0, still: options.still, portrait: false, aspect: 1.6, width: 1, height: 1, route: -1, night: false, look: new Vector2(), rehearsing: false };
   const shared = createShared(camera);
-  const paper = paperUniforms(shared);
+  const quality = qualityFor(chipOf(renderer.getContext()), { small, asked: new URLSearchParams(window.location.search).get('detail') });
+  setDetail(quality === 'plain');
+  const finish = quality === 'rich' ? createFinish(shared, renderer) : null;
   const redraw = () => void (now.still && running && draw(0));
 
-  const surface = createSurface(scene, camera, shared, paper, now, options.prints.length, small);
-  const shore = createShore(scene, paper);
+  const surface = createSurface(scene, camera, shared, now, options.prints.length, small);
+  const shore = createShore(scene, shared);
   for (const m of shore.mirrored) m.layers.enable(1);
   const specks = createSpecks(scene, shared, small);
   const life = createLife(scene, shared, small);
@@ -187,13 +208,18 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       now.night = night;
       surface.light();
     }
-    const depth = Math.min(1, Math.max(0, -view.y / DEEPEST)) ** 0.8;
-    const dark = night ? Math.max(depth, 0.85) : depth;
-    for (const key of ['uWaterTop', 'uWaterMid', 'uWaterLow'] as const) {
-      shared[key].value.copy(tint.set(WATER[key][0])).lerp(tint.set(WATER[key][1]), dark);
-      shared[key].value.multiplyScalar(1 - 0.55 * Math.min(1, Math.max(0, (now.route - DUSK) * 2)));
-    }
-    shared.uRays.value = 0.55 * (1 - depth * 0.72) * (night ? 0.35 : 1);
+    const deep = Math.max(0, -view.y);
+    const scale = night ? MOONLIT : WATER;
+    const next = Math.max(1, scale.findIndex(([at]) => at >= Math.min(deep, DEEPEST)));
+    const [upper, lower] = [scale[next - 1], scale[next]];
+    const k = Math.min(1, (deep - upper[0]) / (lower[0] - upper[0]));
+    (['uWaterTop', 'uWaterMid', 'uWaterLow'] as const).forEach((key, i) => shared[key].value.set(upper[i + 1] as string).lerp(tint.set(lower[i + 1] as string), k));
+    shared.uRays.value = (night ? 0.16 : 0.62) * Math.exp(-deep * 0.052);
+    shared.uMurk.value = 0.036 + 0.022 * smooth(deep / 36);
+    spot.set(CITY.x - view.x, CITY.y - view.y, CITY.z - view.z);
+    const off = spot.length();
+    shared.uCityWay.value.copy(spot.divideScalar(off));
+    city.shine(shared.uCityShine.value).multiplyScalar(0.55 * Math.exp(-off * 0.045) * smooth((deep - 12) / 16));
     // The blueprint runs outwards, faster the further it gets.
     if (planned || shared.uPlan.value > 0) {
       const reach = shared.uPlan.value;
@@ -263,24 +289,22 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
 
   /** Keeps things quiet beside the words while a stop holds still, and lets go on the way to the next. */
   function hush(dive: DiveView | null) {
-    const quiet = shared.uQuiet.value;
-    const { x: w, y: h } = surface.uniforms.uScreen.value;
-    const px = h / now.height;
+    const px = surface.uniforms.uScreen.value.y / now.height;
+    shared.uTall.value = surface.uniforms.uScreen.value.y;
+    const box = (left: number, right: number, top: number, bottom: number, calm: number) => {
+      shared.uCalm.value = calm;
+      shared.uQuiet.value.set(((left + right) / 2) * px, (now.height - (top + bottom) / 2) * px, (Math.max(0, right - left) / 2) * px, (Math.max(0, bottom - top) / 2) * px);
+    };
     if (place !== DIVE) {
-      if (now.portrait) quiet.set(-1, 1e6, h * 0.5, 0.85 * smooth(done()));
-      else quiet.set(w * (models.has(place) ? 0.5 : 0.45), 1e6, -1, 0.85 * smooth(done()));
-      return;
+      const calm = 0.9 * smooth(done());
+      if (now.portrait) return box(0, now.width, now.height * 0.55, now.height, calm);
+      return box(0, now.width * (models.has(place) ? 0.4 : 0.36), now.height * 0.12, now.height * 0.9, calm);
     }
     const stop = Math.round(now.route);
     const off = Math.abs(now.route - stop);
-    const kept = !dive || stop < 1 || stop >= NIGHT ? 0 : (1 - Math.min(1, Math.max(0, (off - 0.15) / 0.3))) * smooth(done());
-    if (!dive) return void quiet.set(-1, 1e6, -1, 0);
-    const { left, right, top } = dive.words;
-    // It takes 140 pixels to go fully quiet.
-    if (stop === 1) quiet.set(-1, 1e6, h * 2, kept);
-    else if (now.portrait || right - left > now.width * 0.75) quiet.set(-1, 1e6, h - (top - 16) * px + 140, kept);
-    else if (left + right < now.width) quiet.set((right + 30) * px + 140, 1e6, -1, kept);
-    else quiet.set(-1, (left - 30) * px - 140, -1, kept);
+    if (!dive || stop < 1 || stop >= NIGHT) return void (shared.uCalm.value = 0);
+    const { left, right, top, bottom } = dive.words;
+    box(left, right, Math.max(0, top), Math.min(now.height, bottom), (1 - smooth((off - 0.12) / 0.3)) * smooth(done()));
   }
 
   function draw(dt: number) {
@@ -299,7 +323,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     octopus.mesh.visible = view.y < -30 && Math.abs(view.x) < 50;
     if (octopus.mesh.visible) octopus.step(now.still ? 0 : dt, now.look);
     city.dress(Math.abs(now.route - THEMES) < 0.35 ? picked : options.look);
-    city.step(dt, now.still);
+    city.step(dt, now.still, 1 - smooth((Math.abs(now.route - THEMES) - 0.2) / 0.55));
     city.show(view.y);
     hush(dive);
 
@@ -319,7 +343,8 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     const close = trip ? smooth((done() - 0.6) / 0.3) : 1;
     for (const name of names) name.show *= close;
     if (near) surface.reflect(renderer, shore);
-    renderer.render(scene, camera);
+    if (finish) finish.draw(scene, camera, now.rehearsing ? 0 : dt || 1, Math.min(1, shared.uPlan.value / 40));
+    else renderer.render(scene, camera);
     if (now.rehearsing) return;
     options.onLabels([...names, ...(now.night && near && dive?.names ? surface.names().map((n, i) => ({ ...n, text: options.prints[i].name, show: 1 })) : [])]);
   }
@@ -338,7 +363,11 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     shore.settle(now.portrait, now.aspect, poses[NIGHT], letter);
   }
 
-  const sharpness = createSharpness(small, () => resize());
+  const sharpness = createSharpness(small, () => resize(), () => {
+    if (!finish?.at) return false;
+    finish.level(finish.at - 1);
+    return true;
+  });
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
@@ -430,11 +459,14 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     renderer.setRenderTarget(surface.mirror);
     renderer.compile(surface.hero.mesh, camera, scene);
     renderer.setRenderTarget(null);
+    if (finish) for (const mesh of finish.meshes()) renderer.compile(mesh, camera, scene);
+    renderer.setRenderTarget(finish?.picture ?? null);
     for (const part of parts) {
       renderer.compile(part, camera, scene);
       await rest();
       if (disposed) return;
     }
+    renderer.setRenderTarget(null);
     const programs = (renderer.info.programs ?? []) as unknown as { isReady(): boolean }[];
     for (let ready = -1; ready < programs.length; ) {
       ready = programs.filter((p) => p.isReady()).length;
@@ -456,7 +488,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
         place: DIVE,
         dive: () => ({
           route: stop,
-          words: { left: 0, right: 1, top: 0 },
+          words: { left: 0, right: 1, top: 0, bottom: 1 },
           seats: {},
           names: false,
           sheets: options.prints.map((_, i) => ({ ...slot, approach: i + FIRST === stop ? 0 : 1 })),
@@ -570,7 +602,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       return { triangles: render.triangles, calls: render.calls, programs: programs?.length ?? 0, geometries: memory.geometries, textures: memory.textures, fps: now.still ? 0 : sharpness.fps, density: sharpness.density, width: canvas.width, height: canvas.height, animals: life.heads + shore.heads + 1, towers: city.towers };
     },
     /** For the browser checks: where the camera is. */
-    report: () => ({ place, route: now.route, flying: trip !== null, x: view.x, y: view.y, z: view.z }),
+    report: () => ({ quality, finish: finish?.at ?? 0, place, route: now.route, flying: trip !== null, x: view.x, y: view.y, z: view.z }),
     /** Runs ahead by some seconds at once, so the checks don't have to wait for everything to settle. */
     skip(seconds: number) {
       for (let left = now.still ? 0 : seconds; left > 0; left -= 0.05) {
@@ -630,6 +662,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onFound);
       for (const part of [surface, specks, life, city, submarine, octopus, held, models, shore]) part.dispose();
+      finish?.dispose();
       renderer.dispose();
     },
   };

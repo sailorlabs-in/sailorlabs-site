@@ -1,6 +1,7 @@
 import { BufferAttribute, type BufferGeometry, BufferGeometry as Geometry, Color, DoubleSide, ExtrudeGeometry, type IUniform, LatheGeometry, Matrix4, Mesh, Path, ShaderMaterial, Shape, SphereGeometry, Vector2 } from 'three';
 import { barycentric } from './bary';
-import { plan, quiet, water } from './shaders';
+import { LIGHT } from './kit';
+import { paper } from './shaders';
 import { rounded } from './skins';
 
 const { sin, cos, PI, hypot, atan2 } = Math;
@@ -188,46 +189,49 @@ const vertex = /* glsl */ `
 attribute vec3 bary;
 attribute vec4 tint; // colour, and how far it bobs
 uniform float uTime;
-varying vec3 vView;
+varying vec3 vWorld;
+varying vec3 vBody;
 varying vec3 vBary;
 varying vec3 vTint;
 varying vec3 vNormal;
 void main() {
-  vec4 view = modelViewMatrix * vec4(position + vec3(0.0, sin(uTime * 1.5) * 0.035 * tint.w, 0.0), 1.0);
-  vView = view.xyz;
+  vec4 world = modelMatrix * vec4(position + vec3(0.0, sin(uTime * 1.5) * 0.035 * tint.w, 0.0), 1.0);
+  vWorld = world.xyz;
+  vBody = position;
   vBary = bary;
   vTint = tint.rgb;
-  vNormal = normalMatrix * normal;
-  gl_Position = projectionMatrix * view;
+  vNormal = mat3(modelMatrix) * normal;
+  gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
 const fragment = /* glsl */ `
-varying vec3 vView;
+varying vec3 vWorld;
+varying vec3 vBody;
 varying vec3 vBary;
 varying vec3 vTint;
 varying vec3 vNormal;
 #ifdef PART
   uniform float uDim; // how far it has sunk into the water
   uniform float uGlow;
-  ${quiet}
 #endif
-${water}
-${plan}
+${LIGHT}
+${paper}
 void main() {
-  vec3 look = normalize(vView);
+  vec3 look = vWorld - uEye;
+  float dist = length(look);
+  look /= dist;
   vec3 n = normalize(vNormal);
   if (dot(n, look) > 0.0) n = -n;
-  vec3 light = normalize(vec3(-0.4, 0.65, 0.68));
-  float lit = 0.52 + 0.56 * clamp(dot(n, light), 0.0, 1.0);
-  vec3 c = vTint * mix(uWaterTop * 0.8 + 0.25, vec3(1.0), lit) * lit;
-  // Painted and polished, with the water's own light round the edge.
-  c += pow(max(dot(reflect(look, n), light), 0.0), 40.0) * 0.35;
-  c += (uWaterTop + 0.12) * pow(1.0 - abs(dot(n, look)), 3.0) * 0.45;
+  // Folded from stiff, coloured paper, like everything that's made here.
+  vec3 sheet = fibres(vTint, vec2(vBody.x + vBody.z * 0.7, vBody.y - vBody.z * 0.5) * 0.8);
+  vec3 e = smoothstep(vec3(0.0), fwidth(vBary) * 1.4, vBary);
+  vec3 c = held(sheet, n, 1.0, 0.25, vWorld);
+  c += (uWaterTop + 0.1) * pow(max(0.0, 1.0 - abs(dot(n, look))), 3.0) * 0.22;
   #ifdef PART
-    c += (vTint * 0.5 + 0.08) * uGlow * (0.35 + 0.65 * pow(1.0 - abs(dot(n, look)), 1.5));
-    c = mix(c, uWaterMid, max(uDim, min(1.0, hushed() * 1.15)));
+    c += (vTint * 0.5 + 0.08) * uGlow * (0.35 + 0.65 * pow(max(0.0, 1.0 - abs(dot(n, look))), 1.5));
+    c = mix(c, waterAt(look) * 0.8, max(uDim, calmHere()));
   #endif
-  gl_FragColor = vec4(planned(c, edges(vBary), -vView.z), 1.0);
+  gl_FragColor = vec4(planned(c, edges(vBary), dist), 1.0);
   #include <colorspace_fragment>
 }`;
 

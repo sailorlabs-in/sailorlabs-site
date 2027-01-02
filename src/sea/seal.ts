@@ -117,10 +117,9 @@ function clips() {
 
 /** A harbour seal. It rests, looks about, blinks and pats the rock, and calls out now and then. */
 export function createSeal(scene: Scene, shared: Record<string, IUniform>) {
-  const { mesh, air } = rig(joints, parts(), shared, 0, [HIDE.fur, 7, 1, 0.5]);
+  const { mesh } = rig(joints, parts(), shared, [HIDE.fur, 7, 1, 0.5]);
   mesh.name = 'Seal';
   mesh.visible = false;
-  air.value = 1;
   scene.add(mesh);
   const mixer = new AnimationMixer(mesh);
   const made = clips();
