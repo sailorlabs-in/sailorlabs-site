@@ -192,6 +192,7 @@ Tests cover the maths, not the picture. With a production build running (`npx ne
 node scripts/walk.ts [390x844]        # every link, back and forward: same canvas, no reload, scroll kept
 node scripts/modes.ts [still,nogl]    # Motion off, no WebGL, no scripts, 320 px, keyboard, the form, lost graphics card
 node scripts/contrast.ts 1440x900 . projects/blogforge    # every line of words against what is really behind it
+node scripts/last.ts [trips,clear]    # memory over 24 trips, and the submarine clear of pictures and words
 node scripts/stops.ts <folder> 1440x900 . projects/relayflow    # a picture of every stop, and console errors
 node scripts/glide.ts <folder> 1440x900 0 1 8                   # pictures on the way from one stop to the next
 node scripts/sheet.ts <out.jpg> <columns> <width> <pictures>    # many pictures on one sheet

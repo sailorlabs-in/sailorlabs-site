@@ -113,8 +113,8 @@ All done:
 8. **Speed, phones, fallbacks, docs.**
    - Measure speed and loading on both chips with nothing else running. Bring `rich` back under 4 s and `plain` under 3 s if they really went over.
    - Contrast is measured by `contrast.ts`. The dive and four other pages pass at both sizes. Run it on the other projects' pages too.
-   - Memory levels off after 20 trips between pages.
-   - A test that the submarine's `outline()` never covers a screenshot, a word or a control. React's effects running twice in development.
+   - Done: memory levels off at 14 MB over 24 trips, and the submarine is clear of every picture and word at four sizes (`last.ts`). `walk.ts` passes in development, where React runs effects twice.
+   - Measured with the clearer water: 145 fps at every stop on the RTX 3060, 72 or more on the UHD 770 (13.7 ms at Contact). First loads took 2.7 to 4.4 s on the RTX 3060 and 3.2 to 4.8 s on the UHD 770, and again 1.2 to 1.8 s. The same build varied that much while a browser on the site was open, so measure it once more with that closed. `plain` should be under 3 s.
    - The page's own care: spacing, type sizes, hover and focus, the product details, the form and its errors.
    - The guides were brought in line with the code on 2 January 2027. Keep them so.
    - The report: how to run it, pictures from before and after, what was measured, what was left out, every change to the words, the animals that were replaced, and the question about the RelayFlow screenshot.
