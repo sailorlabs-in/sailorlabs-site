@@ -237,15 +237,18 @@ export function createHeld(scene: Scene, camera: PerspectiveCamera, renderer: We
     const unit = unitAt(LETTER_DISTANCE);
     const { group } = flask;
     group.visible = still ? Math.abs(l.approach) < 0.5 : Math.abs(l.approach) < 1;
+    shared.uSpark.value.w = 0;
     if (!group.visible) return;
     const coming = still ? 0 : Math.max(0, l.approach);
     const going = still ? 0 : Math.max(0, -l.approach);
     const drift = still ? 0 : 1;
     // With motion off there's nothing to scroll through, so it's shown delivered.
-    flask.pose(still ? BEATS : beatAt(l.progress, l.steps), still ? 1 : 1 - Math.min(1, coming * 1.4), time, drift);
     group.position.set((l.x - w / 2) * unit + coming * coming * 1.5, (h / 2 - l.y) * unit - coming * 3 + going * going * 7, -LETTER_DISTANCE - coming * 1.5 + going);
     group.rotation.set(look.y * -0.08 * drift + coming * 0.4, look.x * 0.14 * drift - coming * 0.9, going * 0.25);
     group.scale.setScalar((l.width * unit) / 5.6);
+    const spark = shared.uSpark.value;
+    flask.pose(still ? BEATS : beatAt(l.progress, l.steps), still ? 1 : 1 - Math.min(1, coming * 1.4), time, drift, ((l.width / 5.6) * shared.uTall.value) / h, spark);
+    spark.w *= 1 - Math.min(1, Math.abs(l.approach) * 2);
   }
 
   const [at, out] = [new Vector3(), new Vector3()];
