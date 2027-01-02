@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { EMAIL } from '../lib/contact';
 import { checkLetter, LIMITS, mailto, type Letter as Words, type Mistakes } from '../lib/letter';
 
@@ -26,6 +26,11 @@ export function Letter({ onSent }: { onSent: (sheet: DOMRect) => boolean }) {
     if (first) form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
   }
 
+  // The form can't hold the focus any longer, so the good news takes it as soon as it's there.
+  useEffect(() => {
+    if (state === 'sent') status.current?.focus({ preventScroll: true });
+  }, [state]);
+
   async function send(e: FormEvent) {
     e.preventDefault();
     if (state === 'sending') return;
@@ -45,7 +50,6 @@ export function Letter({ onSent }: { onSent: (sheet: DOMRect) => boolean }) {
       if (body.sent) {
         setTaken(onSent(form.current!.getBoundingClientRect()));
         setState('sent');
-        requestAnimationFrame(() => status.current?.focus({ preventScroll: true }));
       } else if (body.problem === 'invalid') fix(body.mistakes);
       else setState(body.problem === 'off' || body.problem === 'busy' ? body.problem : 'failed');
     } catch {
