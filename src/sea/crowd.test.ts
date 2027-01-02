@@ -4,7 +4,7 @@ import { PRODUCTS } from '../lib/products';
 import { createCity } from './city';
 import { poseAt } from './journey';
 import { createLife } from './life';
-import { berthAt, boatRoom, crowding, RIDING, submarineRoom, surfacedOn } from './mooring';
+import { berthAt, boatRoom, COURIER, crowding, RIDING, submarineRoom, surfacedOn } from './mooring';
 import { BED } from './sand';
 import { type Ball, roomFor, type School, type Wall } from './shy';
 import { posesFor, seatAt, STOPS } from './stops';
@@ -135,7 +135,8 @@ describe('the harbour at night', () => {
         return boatRoom(x, z, RIDING, 0.8);
       });
       const { x, z, size } = surfacedOn(portrait, aspect, posesFor(portrait, aspect)[STOPS.length - 1]);
-      const all = [submarineRoom(x, z, size), ...boats];
+      const letter = COURIER(portrait, aspect);
+      const all = [submarineRoom(x, z, size), ...boats, boatRoom(letter.x, letter.z, RIDING, 0.8)];
       all.forEach((a, i) => all.slice(0, i).forEach((b, j) => expect.soft(crowding(a, b).gap, `${i} and ${j}`).toBe(0)));
     });
   }

@@ -492,6 +492,9 @@ html[data-blueprint] .hero .button.primary { background: var(--white); color: va
 .letter[data-state='sending'] form { transform: rotateX(8deg); }
 .letter form { transform-origin: 50% 100%; transition: transform 0.4s var(--settle); }
 .letter[data-state='sent'] form { animation: fold-away 1s cubic-bezier(0.5, 0, 0.75, 0.3) forwards; visibility: hidden; }
+/* The scene has the sheet now, in the same place, and folds it for real. */
+.letter[data-taken] form { animation: none; transition: none; }
+.letter[data-taken] .sent { animation-delay: 1.05s; }
 @keyframes fold-away {
   from { visibility: visible; clip-path: inset(0); }
   40% { transform: rotateX(62deg) scale(0.8); clip-path: inset(0); opacity: 1; }

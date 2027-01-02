@@ -738,8 +738,10 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
         return shown.z > 1 ? 9 : Math.hypot((shown.x - x) * now.aspect, shown.y - y);
       };
       if (place !== DIVE || now.route > 0.5) {
+        const sub = splash && submarine.parts[0].visible && off(submarine.at) < 0.2;
+        if (sub) submarine.tumble();
+        if (water === 'night') surface.lead(spot, splash && !sub);
         if (!splash) return;
-        if (submarine.parts[0].visible && off(submarine.at) < 0.2) submarine.tumble();
         if (water !== 'under') return;
         if (octopus.mesh.visible && off(octopus.centre) < 0.3) octopus.startle();
         scare.w = 2.6;

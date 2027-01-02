@@ -20,9 +20,10 @@ import {
 } from 'three';
 import { barycentric } from './bary';
 import { colour, type Moment, type Shared } from './moment';
-import { berthAt, boatRoom, crowding, RIDING } from './mooring';
+import { berthAt, boatRoom, COURIER, crowding, LANDING, RIDING } from './mooring';
+import { createFolding, type Rect } from './folding';
 import { foldBoat } from './paper';
-import { boatFragment, boatVertex, MAX_BOATS, MAX_SHOALS, RIPPLES, seaFragment, seaVertex, skyFragment, skyVertex } from './shaders';
+import { boatFragment, boatVertex, MAX_BOATS, MAX_SHOALS, RIPPLES, STIRS, seaFragment, seaVertex, skyFragment, skyVertex } from './shaders';
 import type { createShore } from './shore';
 import { turnTo } from './trip';
 import { waveAt } from './waves';
@@ -104,6 +105,8 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
     uRipples: { value: ripples },
     uBoats: { value: Array.from({ length: MAX_BOATS }, () => new Vector4(0, 0, 0, 1)) },
     uBoatCount: { value: 0 },
+    uStirs: { value: Array.from({ length: STIRS }, () => new Vector4(0, 0, -99, 0)) },
+    uStirred: { value: 0 },
     uShoals: { value: Array.from({ length: MAX_SHOALS }, () => new Vector4()) },
     uClouds: { value: clouds },
     uMirror: { value: mirror.texture },
@@ -124,7 +127,7 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
 
   const folded = boatGeometry();
   function vessel(sheet: string, x: number, z: number, yaw: number, scale: number): Vessel {
-    const mesh = new Mesh(folded, new ShaderMaterial({ vertexShader: boatVertex, fragmentShader: boatFragment, uniforms: { ...shared, uPaper: { value: new Color(sheet) }, uApart: { value: 0 } }, side: DoubleSide }));
+    const mesh = new Mesh(folded, new ShaderMaterial({ vertexShader: boatVertex, fragmentShader: boatFragment, uniforms: { ...shared, uPaper: { value: new Color(sheet) }, uApart: { value: 0 }, uFresh: { value: 0 } }, side: DoubleSide }));
     // Pieces fly well outside the folded shape.
     mesh.frustumCulled = false;
     mesh.layers.enable(MIRRORED);
@@ -135,8 +138,8 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
   const home = { x: 0, z: 0, yaw: 0, scale: 1 };
   const target = new Vector2();
   const hero = vessel('#ffffff', 3, -3, 0, 1);
-  /** Sets off for the horizon when a message is sent. */
-  const courier = { ...vessel('#ffffff', 0, 0, Math.PI / 2, 0.9), away: false };
+  /** The letter, once it has been sent and folded: it sails out to join the others. Another letter sends it on, over the horizon. */
+  const courier = { ...vessel('#ffffff', 0, 0, Math.PI / 2, 0.8), bound: 'nowhere' as 'nowhere' | 'berth' | 'horizon' };
   const fleet = Array.from({ length: boats }, (_, i) => ({ ...vessel(BOAT_PAPERS[i % BOAT_PAPERS.length], 0, 9 + i * 3, Math.PI / 2, 0.8), berth: new Vector2() }));
 
   const [up, forward, side, spot] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
@@ -148,6 +151,17 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
   let burst = 9;
   /** Whether the pointer is leading the boat. */
   let led = false;
+
+  const stirs = uniforms.uStirs.value;
+  let nextStir = 0;
+  const lastStir = { x: 99, z: 99 };
+  /** Wakes the plankton here, if nothing just did. */
+  function stir(x: number, z: number, strength: number, every = 0.4) {
+    if (!now.night || now.still || Math.hypot(x - lastStir.x, z - lastStir.z) < every) return;
+    Object.assign(lastStir, { x, z });
+    stirs[nextStir].set(x, z, now.time, strength);
+    nextStir = (nextStir + 1) % STIRS;
+  }
 
   function ripple(x: number, z: number, strength: number) {
     ripples[nextRipple].set(x, z, now.time, strength);
@@ -202,6 +216,15 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
     lastWake = now.time;
   }
 
+  const landing = new Vector3();
+  const folding = createFolding(scene, camera, shared, now, (at, turn) => {
+    Object.assign(courier, { x: at.x, z: at.z, yaw: LANDING.yaw, speed: 0.9, bound: 'berth' });
+    courier.mesh.quaternion.copy(turn);
+    // It sets down in a ring of light.
+    ripple(at.x, at.z, 0.8);
+    for (let i = 0; i < 7; i++) stir(at.x + Math.cos(i * 0.9) * 0.75, at.z + Math.sin(i * 0.9) * 0.6, 0.9, 0);
+  });
+
   const flip = new Matrix4();
   const upright = new Matrix4();
   /** Where the last reflection was seen from, and whether there's anything in it yet. */
@@ -249,7 +272,12 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
       const { night, still, dt } = now;
       hero.mesh.visible = !night && near;
       for (const b of fleet) b.mesh.visible = night && near;
-      courier.mesh.visible = night && near && (courier.away || now.rehearsing);
+      courier.mesh.visible = night && near && (courier.bound !== 'nowhere' || now.rehearsing);
+      if (!night || still) folding.stop();
+      folding.step(dt);
+      let live = 0;
+      for (const s of stirs) if (s.w > 0 && now.time - s.z < 9) live = STIRS;
+      uniforms.uStirred.value = night ? live : 0;
       sea.visible = near;
       if (hero.mesh.visible) {
         if (still) this.moor();
@@ -265,7 +293,7 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
         if (hero.speed > 0.5) wake(hero, 1.8, 0.4, 0.1 * hero.speed);
       }
       if (!night || !near) return;
-      const crowd = [...fleet, ...(courier.away ? [courier] : [])];
+      const crowd = [...fleet, ...(courier.bound !== 'nowhere' ? [courier] : [])];
       if (!still) for (const b of crowd) giveWay(b, [...moored, ...crowd.filter((o) => o !== b).map((o) => boatRoom(o.x, o.z, o.yaw, o.scale))]);
       for (const b of fleet) {
         if (still) [b.x, b.z] = [b.berth.x, b.berth.y];
@@ -273,10 +301,17 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
         float(b);
       }
       if (!courier.mesh.visible) return;
-      if (courier.away) sail(courier, -4, -90, Math.PI / 2, 5.5);
+      const berth = COURIER(now.portrait, now.aspect);
+      if (still) Object.assign(courier, { ...berth, yaw: RIDING });
+      else if (courier.bound === 'horizon') sail(courier, -4, -90, Math.PI / 2, 5.5);
+      else if (courier.bound === 'berth') sail(courier, berth.x, berth.z, RIDING, 2.6);
       float(courier);
-      if (courier.away && courier.z > -30) wake(courier, 1.6, 0.35, 0.34);
-      if (courier.z < -84) courier.away = false;
+      if (courier.speed > 0.35) {
+        wake(courier, 1.4, 0.35, 0.3);
+        // The light runs off both sides of its stern.
+        for (const side of [-0.32, 0.32]) stir(courier.x - Math.cos(courier.yaw) * 1.35 + Math.sin(courier.yaw) * side, courier.z + Math.sin(courier.yaw) * 1.35 + Math.cos(courier.yaw) * side, Math.min(1.1, courier.speed * 0.7), 0.3);
+      }
+      if (courier.z < -84) courier.bound = 'nowhere';
     },
 
     /** Draws the boats and the coast upside down below their own waterlines, for the water to mirror. */
@@ -341,6 +376,8 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
       if (spot.y > -0.02) spot.y = -0.02;
       spot.multiplyScalar(-camera.position.y / spot.y).add(camera.position);
       if (splash) ripple(spot.x, spot.z, 0.45);
+      // Trail a hand in it and it lights up.
+      if (way.y < -0.03) stir(spot.x, spot.z, splash ? 1.8 : 1.0);
       const reach = now.portrait ? 2.6 : now.aspect * 3.4;
       target.set(Math.max(-reach, Math.min(reach, spot.x)), Math.max(-8, Math.min(now.portrait ? 5 : 1.5, spot.z)));
     },
@@ -361,10 +398,16 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
       ripple(hero.x, hero.z, 0.75);
       ripple(hero.x + 0.8, hero.z + 0.3, 0.4);
     },
-    /** A letter has been sent: one more boat puts out to sea. */
-    send() {
-      Object.assign(courier, { x: now.portrait ? -0.6 : -2.4, z: now.portrait ? 11 : 9, yaw: Math.PI / 2, speed: 1.5, away: true });
-      courier.mesh.quaternion.identity();
+    /** A letter has been sent from this place on the page. Says whether it folds itself up, or is simply there, as when nothing may move. */
+    send(from: Rect) {
+      if (now.still || !now.night || !sea.visible) {
+        courier.bound = 'berth';
+        return false;
+      }
+      if (courier.bound === 'berth') courier.bound = 'horizon';
+      const { x, z } = LANDING.at(now.portrait, now.aspect);
+      folding.start(from, landing.set(x, waveAt(x, z, now.time).y + 0.1, z), LANDING.yaw, courier.scale);
+      return true;
     },
 
     dispose() {
@@ -373,6 +416,7 @@ export function createSurface(scene: Scene, camera: PerspectiveCamera, shared: S
         mesh.material.dispose();
       }
       mirror.dispose();
+      folding.dispose();
       folded.dispose();
       for (const v of [hero, courier, ...fleet]) v.mesh.material.dispose();
     },

@@ -3,6 +3,8 @@ import { COMMON, LIGHT } from './kit';
 import { PLEATS } from './paper';
 
 export const RIPPLES = 10;
+/** How many places the plankton remembers being stirred. */
+export const STIRS = 26;
 export const MAX_BOATS = 6;
 /** Land the water knows about: two islands, two stacks and the rocks close by. */
 export const MAX_SHOALS = 9;
@@ -71,6 +73,8 @@ uniform vec3 uScatter;
 uniform vec4 uShoals[${MAX_SHOALS}]; // x, z, how wide, and how far out the bottom shows
 uniform vec4 uBoats[${MAX_BOATS}]; // x, z, heading, size
 uniform int uBoatCount;
+uniform vec4 uStirs[${STIRS}]; // where something has moved the water: x, z, when, and how much
+uniform int uStirred; // how many of them still show
 uniform sampler2D uMirror;
 uniform vec2 uScreen;
 varying vec3 vWorld;
@@ -171,6 +175,7 @@ void main() {
 
   float shade = 0.0;
   float foam = 0.0;
+  float candle = 0.0;
   // Where there's land the bottom comes up, and the swell breaks: it runs up, falls back and leaves its foam behind.
   float lace = abs(noise(p * 2.6 + slope * 0.9 + uTime * 0.06) - noise(p * 3.1 - uTime * 0.05 + 40.0));
   for (int i = 0; i < ${MAX_SHOALS}; i++) {
@@ -193,6 +198,7 @@ void main() {
     q = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
     float hull = length(q / vec2(1.75, 0.72));
     shade = max(shade, 1.0 - smoothstep(0.7, 1.9, hull));
+    candle += exp(-hull * hull * 0.34);
     foam += (1.0 - smoothstep(0.0, 0.34, abs(hull - 1.02))) * 0.55;
   }
   body *= 1.0 - 0.6 * shade;
@@ -226,6 +232,18 @@ void main() {
     float drift = smoothstep(0.52, 0.78, noise(p * 0.34 + uTime * 0.03));
     float spark = smoothstep(0.32, 0.0, length(fract(p * 7.0) - 0.3 - 0.4 * vec2(hash(cell + 1.7), hash(cell + 8.3)))) * step(0.82, hash(cell + 2.9)) * wink * wink;
     float far = exp(-dist * 0.05);
+    // Their candles shine on the water round them, most on the sides of the small waves.
+    c += vec3(1.0, 0.50, 0.16) * candle * (0.035 + 0.16 * smoothstep(0.02, 0.3, abs(slope.x) + abs(slope.y))) * (1.0 - 0.6 * boat.a);
+    float stir = 0.0;
+    for (int i = 0; i < ${STIRS}; i++) {
+      if (i >= uStirred) break;
+      float age = uTime - uStirs[i].z;
+      vec2 off = p - uStirs[i].xy;
+      stir += exp(-dot(off, off) / (0.12 + 0.2 * age)) * exp(-age * 0.48) * uStirs[i].w;
+    }
+    // It burns brightest in the threads of the water that's turning over.
+    float thread = smoothstep(0.16, 0.0, abs(noise(p * 3.4 + slope * 1.4 + uTime * 0.14) - 0.5));
+    c += mix(vec3(0.05, 0.42, 0.95), vec3(0.35, 1.0, 0.92), clamp(stir * 0.7, 0.0, 1.0)) * min(stir, 1.8) * (0.26 + 1.1 * thread + 2.0 * spark) * exp(-dist * 0.02);
     c += vec3(0.16, 0.85, 0.95) * (drift * (0.09 + 0.12 * crest) + spark * (0.25 + drift) * 0.9 + clamp(foam, 0.0, 1.0) * froth * 0.35) * far;
   }
 
@@ -270,15 +288,19 @@ void main() {
     vec2 cell = floor(grid);
     float seed = hash(cell);
     vec2 spot = vec2(hash(cell + 7.1), hash(cell + 3.7)) * 0.7 + 0.15;
-    float star = smoothstep(0.11, 0.0, length(fract(grid) - spot)) * step(0.955, seed);
-    c += star * vec3(0.7, 0.82, 1.0) * (0.35 + 0.65 * hash(cell + 1.3)) * smoothstep(0.05, 0.25, up);
+    // A few bright ones, and many that you only see when you look.
+    float big = hash(cell + 1.3);
+    float star = smoothstep(0.10 + 0.10 * big * big, 0.0, length(fract(grid) - spot)) * step(0.95, seed) * (0.9 + 0.1 * sin(uTime * (1.0 + 2.0 * big) + seed * 90.0));
+    c += star * star * mix(vec3(0.66, 0.80, 1.0), vec3(1.0, 0.90, 0.74), hash(cell + 4.9)) * (0.25 + 1.1 * big * big) * smoothstep(0.05, 0.25, up);
     // The Milky Way: a leaning band, brightest along its middle and broken up by dust.
     float across = dot(d, normalize(vec3(0.62, 0.5, 0.42))) - 0.16;
     float band = exp(-across * across * 26.0) * smoothstep(0.06, 0.4, up);
     float dust = fbm(d.xy * 6.5 + 11.0);
     c += vec3(0.42, 0.52, 0.86) * band * smoothstep(0.3, 0.8, dust) * 0.42;
     vec2 fine = d.xy / max(-d.z, 0.2) * 210.0;
-    c += step(0.93, hash(floor(fine))) * smoothstep(0.34, 0.0, length(fract(fine) - 0.5)) * band * vec3(0.75, 0.85, 1.0) * 0.6;
+    vec2 grain = floor(fine);
+    float mote = smoothstep(0.3, 0.0, length(fract(fine) - 0.3 - 0.4 * vec2(hash(grain + 2.2), hash(grain + 6.6))));
+    c += step(0.9, hash(grain)) * mote * band * vec3(0.75, 0.85, 1.0) * 0.55 * hash(grain + 9.1);
     // Now and then a star falls.
     float turn = floor(uTime / 7.0);
     float fall = fract(uTime / 7.0) * 7.0;
@@ -325,6 +347,7 @@ attribute vec3 bary;
 attribute vec3 middle; // of this triangle
 attribute vec4 fling; // which way it flies, and how much it lags
 uniform float uApart; // 0 folded, 1 in pieces
+varying vec3 vBody;
 varying vec3 vWorld;
 varying vec3 vBary;
 ${spin}
@@ -333,12 +356,15 @@ void main() {
   vec3 q = middle + spin(position - middle, normalize(fling.xyz + 0.01), k * 7.0) + fling.xyz * k * vec3(3.2, 2.6, 2.4) + vec3(0.0, k * 1.5, 0.0);
   vec4 p = modelMatrix * vec4(q, 1.0);
   vWorld = p.xyz;
+  vBody = position;
   vBary = bary;
   gl_Position = projectionMatrix * viewMatrix * p;
 }`;
 
 export const boatFragment = /* glsl */ `
 uniform vec3 uPaper;
+uniform float uFresh; // 1 while it's still a page to write on
+varying vec3 vBody;
 varying vec3 vWorld;
 varying vec3 vBary;
 ${LIGHT}
@@ -360,6 +386,11 @@ void main() {
   c += sheet * uLightColor * (0.02 + 0.24 * smoothstep(0.0, 0.9, behind)) * (1.0 - 0.55 * soaked) * (1.0 - 0.75 * uNight);
   c *= mix(vec3(1.0), vec3(0.70, 0.88, 0.96), smoothstep(0.15, -0.6, n.y * uFlip) * (1.0 - uNight));
   c += wet(n, normalize(vWorld - uEye), soaked * 0.5, vWorld);
+  // At night there's a candle in each of them, and the paper is the lantern.
+  vec3 off = vBody - vec3(0.0, 0.45, 0.0);
+  float flame = 0.92 + 0.08 * sin(uTime * 3.1 + uPaper.r * 9.0 + uPaper.b * 23.0) * sin(uTime * 1.3 + uPaper.g * 17.0);
+  c += mix(sheet, vec3(1.0), 0.3) * vec3(1.0, 0.56, 0.20) * uNight * flame * (0.95 * exp(-dot(off, off) * 0.95) + 0.16 * exp(-dot(off, off) * 0.22)) * (1.0 - 0.4 * soaked) * (1.0 - uFresh);
+  c = mix(c, vec3(0.92, 0.95, 1.0), uFresh);
   // From below it stands against the light, which glows through the thin sheet between its folds.
   if (uEye.y < 0.0) c *= mix(vec3(0.30, 0.42, 0.50), vec3(0.62, 0.74, 0.74), noise(vWorld.xz * 1.6 + 5.0)) * (1.0 + 0.5 * crease);
   gl_FragColor = sea(c, vWorld, edges(vBary) * 1.6);

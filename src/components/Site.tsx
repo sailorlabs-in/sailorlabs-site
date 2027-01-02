@@ -92,7 +92,7 @@ export function Site() {
         <div className="copy">
           <h2 id="contact-name">Send us word</h2>
           <p className="does">If you have found a bug, run into difficulty, or thought of an idea for one of these, we would be glad to hear from you.</p>
-          <Letter onSent={() => pilot.sea.current?.send()} />
+          <Letter onSent={(sheet) => pilot.sea.current?.send(sheet) ?? false} />
         </div>
         <footer>
           <nav aria-label="Footer">

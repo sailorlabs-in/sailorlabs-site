@@ -10,11 +10,12 @@ const TROUBLE: Partial<Record<State, string>> = {
   failed: 'Your message did not go through. Please try again, or send it from your own mail app.',
 };
 
-/** A sheet of paper to write on. Sent, it folds up and sails off. */
-export function Letter({ onSent }: { onSent: () => void }) {
+/** A sheet of paper to write on. Sent, it folds up and sails off. `onSent` says whether the sea takes the sheet from here. */
+export function Letter({ onSent }: { onSent: (sheet: DOMRect) => boolean }) {
   const form = useRef<HTMLFormElement>(null);
   const status = useRef<HTMLParagraphElement>(null);
   const [state, setState] = useState<State>('writing');
+  const [taken, setTaken] = useState(false);
   const [mistakes, setMistakes] = useState<Mistakes>({});
   const [words, setWords] = useState<Words>({ name: '', email: '', message: '' });
 
@@ -42,8 +43,8 @@ export function Letter({ onSent }: { onSent: () => void }) {
       });
       const body = await reply.json();
       if (body.sent) {
+        setTaken(onSent(form.current!.getBoundingClientRect()));
         setState('sent');
-        onSent();
         requestAnimationFrame(() => status.current?.focus({ preventScroll: true }));
       } else if (body.problem === 'invalid') fix(body.mistakes);
       else setState(body.problem === 'off' || body.problem === 'busy' ? body.problem : 'failed');
@@ -63,7 +64,7 @@ export function Letter({ onSent }: { onSent: () => void }) {
   const mistake = (name: keyof Words) => mistakes[name] && <small id={`letter-${name}`}>{mistakes[name]}</small>;
 
   return (
-    <div className="letter" data-state={state}>
+    <div className="letter" data-state={state} data-taken={(state === 'sent' && taken) || undefined}>
       <form ref={form} onSubmit={send} action="/api/contact" method="post" noValidate inert={state === 'sent'}>
         <label>
           Your name

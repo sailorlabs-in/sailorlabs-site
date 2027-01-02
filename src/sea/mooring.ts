@@ -35,6 +35,10 @@ export function berthAt(i: number, portrait: boolean, aspect: number) {
   return { x: x * Math.min(1, aspect / 1.78), z };
 }
 
+/** Where a letter that was sent lies among them, and where it's set down on the water, close to you. */
+export const COURIER = (portrait: boolean, aspect: number) => (portrait ? { x: -2.4, z: 1.6 } : { x: -5.6 * Math.min(1, aspect / 1.78), z: -13.5 });
+export const LANDING = { yaw: 1.1, at: (portrait: boolean, aspect: number) => (portrait ? { x: 0.4, z: 6.4 } : { x: -8.6 * Math.min(1, aspect / 1.78), z: -4.6 }) };
+
 /** Where the submarine comes up among them: across the screen, how far away, and how big. */
 export const surfacedAt = (portrait: boolean) => ({ x: portrait ? -0.64 : -0.08, y: 0, size: portrait ? 0.9 : 1.5, away: portrait ? 19.5 : 20 });
 
