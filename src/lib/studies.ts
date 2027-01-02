@@ -358,6 +358,46 @@ export const STUDIES: Record<string, Study> = {
     company: 'angelfish',
     deep: 0.45,
   },
+
+  keyboardtester: {
+    intro:
+      'A keyboard seldom says which of its keys has failed. Keyboard Tester draws one on the screen and lights each key as you press it, so a silent key, or one lost among several, is easy to see.',
+    facts: [
+      { label: 'Made with', value: 'Next.js 14, React 18, Tailwind CSS' },
+      { label: 'Account', value: 'None' },
+      { label: 'Licence', value: 'MIT, as its README says' },
+      { label: 'Last changed', value: 'July 2024' },
+    ],
+    parts: [
+      { id: 'keys', kind: 'keyboard', at: [-2.3, 1, 0], name: 'Your keyboard', madeWith: 'Two listeners in the page', does: 'The page hears every key go down and come up. While a test runs it keeps them from doing anything else, so F5 does not reload the page under you.' },
+      { id: 'switch', kind: 'lock', at: [-2.2, -1.2, 0], name: 'The switch', madeWith: 'React 18', does: 'No key lights until you click the board or press Start. Click again, and your keys go back to their usual work.' },
+      { id: 'lists', kind: 'memory', at: [0, 0, 0], name: 'Two lists', madeWith: 'React state, in the page alone', does: 'One holds the keys that are down now. The other holds every key that has answered since the last reset.' },
+      { id: 'board', kind: 'window', at: [2.3, 1, 0.3], name: 'The board', madeWith: 'Next.js 14 and Tailwind CSS', does: 'A tenkeyless keyboard, drawn key by key. A key is blue while it is held, and keeps a thin border once it has answered.' },
+      { id: 'layout', kind: 'file', at: [2.2, -1.2, 0], name: 'The layout', madeWith: 'Plain lists in TypeScript', does: 'Each row of keys is a short list of names. Change a list, and the board changes with it.' },
+    ],
+    pipes: [['keys', 'switch'], ['switch', 'lists'], ['lists', 'board'], ['layout', 'board']],
+    flow: {
+      title: 'One key, down and up again',
+      steps: [
+        { name: 'You begin', says: 'One click on the board, and it listens.', along: ['keys', 'switch'] },
+        { name: 'A key goes down', says: 'Its name joins both lists, and the key on the screen turns blue.', along: ['keys', 'switch', 'lists', 'board'] },
+        { name: 'Then several together', says: 'Every key that reaches the page stays blue while you hold it. One that stays dark never arrived.', along: ['keys', 'switch', 'lists', 'board'] },
+        { name: 'You let go', says: 'The key leaves the first list and stays on the second, so its border remains. Reset empties both.', along: ['lists', 'board'] },
+      ],
+    },
+    strengths: [
+      'Everything happens in the page. No key you press is saved or sent.',
+      'It goes by where a key sits, not by the letter on it, so it works whatever language you type in.',
+      'The whole keyboard is one small component, easy to lift into another project.',
+    ],
+    limits: [
+      'It asks for a large screen. On a small one it says so, and does nothing more.',
+      'It knows one layout, without a number pad.',
+      'The print screen key may still open your system’s own screenshot window.',
+    ],
+    company: 'mackerel',
+    deep: 0.5,
+  },
 };
 
 export interface Subject {

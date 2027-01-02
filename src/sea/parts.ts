@@ -187,6 +187,17 @@ export const PARTS = {
     { shape: cut(pointer(0.46, 0.1, 0.8), 0.06, 0.2, 0.014), tint: CORAL, bob: 1 },
     { shape: cut(pointer(-0.6, -0.12, 0.8), 0.06, 0.2, 0.014), tint: NAVY, bob: 0.6 },
   ],
+  /** A small keyboard, with a few of its keys lit. */
+  keyboard: (): Piece[] => [
+    { shape: cut(card(0, 0, 1.72, 0.84, 0.09), 0.14, 0, 0.03), tint: NAVY },
+    ...[0.255, 0.085, -0.085].flatMap((y, row): Piece[] =>
+      Array.from({ length: 9 }, (_, i): Piece => {
+        const lit = row === 1 && i === 2 ? CYAN : row === 0 && i === 6 ? YELLOW : row === 2 && i === 4 ? CORAL : WHITE;
+        return { shape: cut(card(-0.68 + i * 0.17, y, 0.14, 0.14, 0.03), lit === WHITE ? 0.07 : 0.045, 0.1, 0.014), tint: lit };
+      }),
+    ),
+    ...([[-0.595, 0.31], [0, 0.76], [0.595, 0.31]] as const).map(([x, wide]): Piece => ({ shape: cut(card(x, -0.255, wide, 0.14, 0.03), 0.07, 0.1, 0.014), tint: x ? GREY : WHITE })),
+  ],
   parcel: CHARMS.parcel,
   bracket: CHARMS.bracket,
 } satisfies Record<string, (paint?: readonly string[]) => Piece[]>;

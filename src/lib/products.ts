@@ -205,4 +205,13 @@ export const PROJECTS: { id: string; name: string; does: string; links: Link[] }
       { label: 'Source', url: `${GITHUB}/spritedscore` },
     ],
   },
+  {
+    id: 'keyboardtester',
+    name: 'Keyboard Tester',
+    does: 'A browser test for tenkeyless keyboards, made for larger screens. Click to begin, press several keys together to check for ghosting, and each key keeps a border once it has answered. Function keys stay quiet while it listens, and a single button clears the board.',
+    links: [
+      { label: 'Open', url: 'https://keyboardtester.vercel.app' },
+      { label: 'Source', url: `${GITHUB}/keyboard-tester` },
+    ],
+  },
 ];
