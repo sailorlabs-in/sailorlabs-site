@@ -253,7 +253,7 @@ export function createCity(scene: Scene, shared: Record<string, IUniform>, floor
     /** Lets the lights change over rather than switch. */
     step(dt: number, still: boolean, here: number) {
       const k = still ? 1 : 1 - Math.exp(-3.2 * dt);
-      colours.uHere.value = 0.13 + 0.87 * here;
+      colours.uHere.value = 0.05 + 0.95 * here;
       [colours.uBody, colours.uA, colours.uB, colours.uC].forEach((u, i) => u.value.lerp(wanted[i], k));
     },
     dispose() {

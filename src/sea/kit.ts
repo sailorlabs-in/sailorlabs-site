@@ -103,7 +103,7 @@ float shafts(vec3 d) {
 vec3 waterAt(vec3 d) {
   vec3 c = d.y > 0.0 ? mix(uWaterMid, uWaterTop, smoothstep(0.0, 0.8, d.y)) : mix(uWaterMid, uWaterLow, smoothstep(0.0, 0.62, -d.y));
   #ifdef PLAIN
-    float flat_ = noise3(d * vec3(3.0, 5.0, 3.0) + 20.0);
+    float flat_ = noise(vec2(d.x + d.z * 0.7, d.y * 1.6) * 3.2 + 20.0);
     return c * (0.8 + 0.4 * flat_) + uCityShine * pow(max(dot(d, uCityWay), 0.0), 5.0);
   #endif
   float wash = noise3(d * vec3(2.6, 4.2, 2.6) + vec3(20.0 + uTime * 0.012, 20.0, 20.0)) * 0.62 + noise3(d * vec3(6.5, 11.0, 6.5) + vec3(50.0, 50.0 - uTime * 0.015, 50.0)) * 0.38;
@@ -120,6 +120,8 @@ vec3 daylight(float deep) {
 }
 /** Sunlight bent by the waves into a moving net. It falls on whatever faces up, and thins out with depth. */
 float caustics(vec3 at) {
+  // None of it gets this far down. The whole picture is this deep, so the graphics card can really skip the rest.
+  if (uEye.y < -33.0) return 0.0;
   vec2 p = at.xz - at.y * SUNK.xz * 0.9;
   vec2 drift = vec2(uTime * 0.17, -uTime * 0.12);
   float warp = noise(p * 0.5 + 11.0) * 1.3;
@@ -140,8 +142,9 @@ vec3 lampAt(vec3 world, vec3 n, float thin) {
   float far = length(to);
   to /= max(far, 0.001);
   float ahead = dot(-to, uLampWay);
-  float cone = smoothstep(0.84, 0.965, ahead) + 0.07 * smoothstep(0.1, 0.9, ahead);
-  sum += vec3(1.0, 0.84, 0.6) * uLamp.w * cone / (1.0 + 0.02 * far * far) * exp(-far * vec3(0.045, 0.014, 0.01)) * (0.2 + 0.8 * max(dot(n, to), 0.0) + 0.35 * thin);
+  float cone = smoothstep(0.82, 0.96, ahead) + 0.15 * smoothstep(0.2, 0.9, ahead);
+  sum += vec3(1.0, 0.84, 0.6) * uLamp.w * cone / (1.15 + 0.024 * far * far) * exp(-far * vec3(0.045, 0.014, 0.01)) * (0.2 + 0.8 * max(dot(n, to), 0.0) + 0.35 * thin);
+  if (uSpark.w <= 0.0) return sum;
   to = uSpark.xyz - world;
   far = length(to);
   sum += vec3(1.0, 0.78, 0.42) * uSpark.w / (0.6 + far * far * 0.5) * (0.35 + 0.65 * max(dot(n, to / max(far, 0.001)), 0.0));

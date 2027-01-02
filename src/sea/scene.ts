@@ -1,10 +1,11 @@
-import { Color, Mesh, PerspectiveCamera, Points, Scene, Vector2, Vector3, Vector4, WebGLRenderer } from 'three';
+import { Color, Mesh, PerspectiveCamera, Points, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import type { Charm } from './charms';
 import { createCity, type Look } from './city';
 import { createFinish } from './finish';
 import { createHeld, type Print, type Spaces } from './held';
 import { type Pose, poseAt } from './journey';
 import { setDetail } from './kit';
+import { createGarden, createShade, HOST } from './garden';
 import { createLife } from './life';
 import { createModels, type Model, type Reading, UNREAD } from './models';
 import { createShared, type Moment } from './moment';
@@ -97,6 +98,12 @@ const at = (name: StopName) => STOPS.indexOf(name);
 const [FIRST, THEMES, PROJECTS, QUESTIONS, NIGHT] = [at('blogforge'), at('cybercitylight'), at('projects'), at('questions'), at('contact')];
 /** Just off the seabed on the way up, the sky above changes from day to night. */
 const DUSK = QUESTIONS + 0.12;
+/** What the lamp looks over at the two stops by the reef: the nearest coral, and then the octopus, its neighbours and what grows behind it. */
+const ROUNDS: readonly (readonly (readonly [x: number, y: number, z: number])[])[] = [
+  [[5.2, BED + 1.9, 0.2], [2.4, BED + 1.6, -2.6], [6.8, BED + 1, 2.4]],
+  [[DEN.x + 0.1, BED + 1, DEN.z + 0.3], [DEN.x + 2.6, BED + 1.6, 0.6], [DEN.x - 0.4, BED + 1.5, -2.2], [HOST.x + 0.5, BED + 0.9, HOST.z - 0.2]],
+];
+const LINGER = 6;
 /** Metres the blueprint has to reach to cover everything, the farthest hills included. */
 const PLAN_REACH = 232;
 const SURFACED: Box[] = [];
@@ -107,6 +114,7 @@ const KEYS = Object.keys(STILL) as (keyof View3)[];
 
 /** One sea for the whole visit. Pages come and go in front of it, and the camera travels between their places. */
 export function createSea(canvas: HTMLCanvasElement, options: Options) {
+  performance.mark('sea:begin');
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.info.autoReset = false;
   const scene = new Scene();
@@ -123,12 +131,14 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   const shore = createShore(scene, shared);
   for (const m of shore.mirrored) m.layers.enable(1);
   const specks = createSpecks(scene, shared, small);
-  const life = createLife(scene, shared, small);
+  const garden = createGarden(shared, quality === 'rich' ? [1, 0.45] : [0.45, 0.25], small ? 0.55 : quality === 'rich' ? 1 : 0.75);
+  const shade = createShade();
+  const life = createLife(scene, shared, small, garden, shade);
   const city = createCity(scene, shared, BED, options.look, small);
   const submarine = createSubmarine(scene, shared);
   const octopus = createOctopus(scene, shared, DEN, 0.95, seabed);
   const held = createHeld(scene, camera, renderer, shared, now, options.prints, options.charms, small, redraw);
-  const models = createModels(scene, camera, shared, now, options.models, small, held.print, redraw);
+  const models = createModels(scene, camera, shared, now, options.models, small, { garden, shade }, held.print, redraw);
   scene.add(camera);
 
   // ---- where we are ----
@@ -146,7 +156,10 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
 
   const pointer = new Vector2();
   let pointing = false;
-  const scare = new Vector4(0, 0, -1, 0);
+  const scare = shared.uScare.value;
+  /** When the pointer last moved, and where the lamp looks. */
+  let beckoned = -99;
+  const target = new Vector3();
   const [spot, shown] = [new Vector3(), new Vector3()];
   let water: Water | '' = '';
   let disposed = false;
@@ -215,11 +228,11 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     const k = Math.min(1, (deep - upper[0]) / (lower[0] - upper[0]));
     (['uWaterTop', 'uWaterMid', 'uWaterLow'] as const).forEach((key, i) => shared[key].value.set(upper[i + 1] as string).lerp(tint.set(lower[i + 1] as string), k));
     shared.uRays.value = (night ? 0.16 : 0.62) * Math.exp(-deep * 0.052);
-    shared.uMurk.value = 0.036 + 0.022 * smooth(deep / 36);
+    shared.uMurk.value = 0.036 + 0.01 * smooth(deep / 36);
     spot.set(CITY.x - view.x, CITY.y - view.y, CITY.z - view.z);
     const off = spot.length();
     shared.uCityWay.value.copy(spot.divideScalar(off));
-    city.shine(shared.uCityShine.value).multiplyScalar(0.55 * Math.exp(-off * 0.045) * smooth((deep - 12) / 16));
+    city.shine(shared.uCityShine.value).multiplyScalar(0.22 * Math.exp(-off * 0.045) * smooth((deep - 12) / 16));
     // The blueprint runs outwards, faster the further it gets.
     if (planned || shared.uPlan.value > 0) {
       const reach = shared.uPlan.value;
@@ -245,9 +258,28 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
   /** The camera without its bobbing, for the submarine to keep up with. */
   const helm = new PerspectiveCamera();
   /** Where the submarine keeps while you read about one project, and when you're lost. */
-  const READING: Seat = { x: 0.02, y: -0.84, size: 0.22 };
+  const READING: Seat = { x: 0.02, y: -0.84, size: 0.22, bow: 1.7 };
   const LOOKING: Seat = { x: 0.42, y: -0.02, size: 0.5 };
   const AWAY: Seat = { x: 2.7, y: 0.4, size: 0.34 };
+  /** What the lamp falls on. By the reef it goes from one thing to the next by itself, and follows the pointer as long as that's moving. */
+  function aimed(): Vector3 | null {
+    const patch = trip ? null : models.landed(place);
+    // On a smaller work's page, the garden behind the model.
+    if (patch) return target.set(patch.x + 2.6 + (now.still ? 0 : 4.6 * Math.sin(now.time * 0.24)), BED + 1.4, patch.z - 5.5);
+    if (place !== DIVE || trip || now.route < PROJECTS - 0.5 || now.route > QUESTIONS + 0.5) return null;
+    const round = ROUNDS[now.route < PROJECTS + 0.5 ? 0 : 1];
+    if (now.still) return target.set(...round[0]);
+    const { time } = now;
+    if (time - beckoned < 5) {
+      // As far off as the sand is, or the coral in front of it.
+      const down = scare.y < -0.02 ? (BED + 0.8 - camera.position.y) / scare.y : 99;
+      return target.set(scare.x, scare.y, scare.z).multiplyScalar(Math.min(13, down)).add(camera.position);
+    }
+    // A few seconds with each, then across to the next.
+    const [step, k] = [Math.floor(time / LINGER), smooth(((time / LINGER) % 1) * 3.4 - 2.4)];
+    const [one, two] = [round[step % round.length], round[(step + 1) % round.length]];
+    return target.set(mix(one[0], two[0], k), mix(one[1], two[1], k), mix(one[2], two[2], k));
+  }
   const surfaced = () => now.route > NIGHT - 0.3 && view.y > 0.4 && place === DIVE;
 
   /** Keeps the submarine with you: close by on the way, and out among the boats at night. On a trip it goes ahead. */
@@ -261,27 +293,28 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     helm.fov = camera.fov;
     helm.aspect = now.aspect;
     helm.updateMatrixWorld();
-    const near = place === DIVE ? seatAt(trip ? Math.round(now.route) : now.route, now.portrait, last?.seats) : models.has(place) ? (now.portrait ? AWAY : READING) : now.portrait ? { ...LOOKING, x: 0, y: -0.3, size: 0.34 } : LOOKING;
+    const near: Seat = place === DIVE ? seatAt(trip ? Math.round(now.route) : now.route, now.portrait, last?.seats) : models.has(place) ? (now.portrait ? AWAY : READING) : now.portrait ? { ...LOOKING, x: 0, y: -0.3, size: 0.34 } : LOOKING;
     // It sets off first, and is waiting to one side by the time you arrive.
     const ahead = trip && !now.still ? smooth(done() / 0.22) * (1 - smooth((done() - 0.5) / 0.4)) : 0;
+    const off = near.away ?? NEARBY;
     const seat = above
       ? surfacedAt(now.portrait)
-      : { x: mix(near.x, 0.06, ahead) - 2 * view.right, y: mix(near.y, -0.52, ahead) - 2 * view.up, size: (near.size * NEARBY) / 5 + 0.1 * ahead, away: NEARBY + 7 * ahead };
+      : { x: mix(near.x, 0.06, ahead) - 2 * view.right, y: mix(near.y, -0.52, ahead) - 2 * view.up, size: (near.size * off) / 5 + 0.1 * ahead, away: off + 7 * ahead, bow: near.bow, heads: near.heads };
     const wave = above ? waveAt(submarine.at.x, submarine.at.z, now.time).y + 0.12 : null;
     const stop = Math.round(now.route);
     const parked = trip ? -1 : place !== DIVE ? 100 + stop : above || Math.abs(now.route - stop) < 0.04 ? stop : -1;
-    submarine.step(now.still ? 0 : now.dt, now.time, helm, seat, parked, -camera.position.y, wave, now.look);
+    submarine.step(now.still ? 0 : now.dt, now.time, helm, seat, parked, -camera.position.y, wave, now.look, aimed());
     shown.copy(submarine.at).applyMatrix4(camera.matrixWorldInverse);
     held.boat.set(shown.x, shown.y, shown.z, above ? 0 : 0.62);
   }
 
-  const hull: Ball = { x: 0, y: 0, z: 0, r: 0.55 };
+  const hull: Ball = { x: 0, y: 0, z: 0, r: 0 };
   const den: Ball = { ...octopus.centre, r: 1.7 };
   /** What's in the water for the animals to go round, and what they go behind. */
   function obstacles() {
     const balls: Ball[] = [];
     const walls: Wall[] = [];
-    if (submarine.parts[0].visible) balls.push(Object.assign(hull, { x: submarine.at.x, y: submarine.at.y, z: submarine.at.z }));
+    if (submarine.parts[0].visible) balls.push(Object.assign(hull, { x: submarine.at.x, y: submarine.at.y, z: submarine.at.z, r: submarine.reach() }));
     if (octopus.mesh.visible) balls.push(den);
     held.obstacles(balls, walls);
     return { balls, walls };
@@ -321,7 +354,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     escort();
     specks.step(dt);
     octopus.mesh.visible = view.y < -30 && Math.abs(view.x) < 50;
-    if (octopus.mesh.visible) octopus.step(now.still ? 0 : dt, now.look);
+    if (octopus.mesh.visible) octopus.step(now.still ? 0 : dt, now.look, scare.w * smooth(1.6 - Math.hypot(octopus.centre.x - view.x - scare.x * 8.4, octopus.centre.y - view.y - scare.y * 8.4)));
     city.dress(Math.abs(now.route - THEMES) < 0.35 ? picked : options.look);
     city.step(dt, now.still, 1 - smooth((Math.abs(now.route - THEMES) - 0.2) / 0.55));
     city.show(view.y);
@@ -450,8 +483,10 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
    * then draws each place once so nothing is left to stutter on the way.
    */
   async function warm(report: Report) {
+    performance.mark('sea:built');
     const example = options.models[0].id;
     models.ready(models.has(place) ? place : example);
+    const grown = garden.start();
     const parts: (Mesh | Points)[] = [];
     scene.traverse((part) => void ((part instanceof Mesh || part instanceof Points) && parts.push(part)));
     const pictures = held.fetch((got, of) => report('prints', got, of));
@@ -461,12 +496,20 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
     renderer.setRenderTarget(null);
     if (finish) for (const mesh of finish.meshes()) renderer.compile(mesh, camera, scene);
     renderer.setRenderTarget(finish?.picture ?? null);
+    // Many things share a material, and one of them is enough. A short rest now and then keeps the page moving.
+    const asked = new Set<unknown>();
+    let worked = performance.now();
     for (const part of parts) {
+      if (asked.has(part.material)) continue;
+      asked.add(part.material);
       renderer.compile(part, camera, scene);
+      if (performance.now() - worked < 12) continue;
       await rest();
       if (disposed) return;
+      worked = performance.now();
     }
     renderer.setRenderTarget(null);
+    performance.mark('sea:asked');
     const programs = (renderer.info.programs ?? []) as unknown as { isReady(): boolean }[];
     for (let ready = -1; ready < programs.length; ) {
       ready = programs.filter((p) => p.isReady()).length;
@@ -474,9 +517,11 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       await rest();
       if (disposed) return;
     }
+    performance.mark('sea:compiled');
     // Pictures can also arrive late, so they don't hold the door for long.
-    await Promise.race([pictures, new Promise((ok) => setTimeout(ok, 5000))]);
+    await Promise.race([Promise.all([pictures, grown]), new Promise((ok) => setTimeout(ok, 5000))]);
     if (disposed) return;
+    performance.mark('sea:grown');
     const [home, page] = [place, front];
     const slot = { x: now.width * 0.7, y: now.height / 2, width: now.width * 0.4, approach: 1 };
     now.rehearsing = true;
@@ -502,6 +547,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       if (disposed) return;
       report('dive', round + 1, rounds);
     }
+    performance.mark('sea:rehearsed');
     now.rehearsing = false;
     // Whoever came in meanwhile is who it starts with.
     front = latest ?? page;
@@ -601,6 +647,14 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       const { render, programs, memory } = renderer.info;
       return { triangles: render.triangles, calls: render.calls, programs: programs?.length ?? 0, geometries: memory.geometries, textures: memory.textures, fps: now.still ? 0 : sharpness.fps, density: sharpness.density, width: canvas.width, height: canvas.height, animals: life.heads + shore.heads + 1, towers: city.towers };
     },
+    /** For the browser checks: every mesh in the picture, and a way to leave one out. */
+    meshes() {
+      const found: { name: string; calls: number; hide(on: boolean): void }[] = [];
+      scene.traverseVisible((o) => {
+        if (o instanceof Mesh || o instanceof Points) found.push({ name: o.name || o.geometry.type, calls: o.renderOrder, hide: (on) => (on ? o.layers.disableAll() : o.layers.enable(0)) });
+      });
+      return found;
+    },
     /** For the browser checks: where the camera is. */
     report: () => ({ quality, finish: finish?.at ?? 0, place, route: now.route, flying: trip !== null, x: view.x, y: view.y, z: view.z }),
     /** Runs ahead by some seconds at once, so the checks don't have to wait for everything to settle. */
@@ -625,6 +679,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       if (now.still) return;
       pointer.set(x, y);
       pointing = true;
+      beckoned = now.time;
       spot.set(x, y, 0.5).unproject(camera).sub(camera.position).normalize();
       const off = (point: Vector3) => {
         shown.copy(point).project(camera);
@@ -661,7 +716,7 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       document.removeEventListener('visibilitychange', onVisibility);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onFound);
-      for (const part of [surface, specks, life, city, submarine, octopus, held, models, shore]) part.dispose();
+      for (const part of [surface, specks, life, city, submarine, octopus, held, models, shore, garden, shade]) part.dispose();
       finish?.dispose();
       renderer.dispose();
     },

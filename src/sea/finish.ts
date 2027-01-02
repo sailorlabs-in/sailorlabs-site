@@ -168,7 +168,7 @@ void main() {
     float ahead_ = dot(off / max(far, 0.05), uLampWay);
     // The light drifts through motes and murk, so the beam isn't smooth.
     float cone = smoothstep(0.93, 0.985, ahead_) * (0.55 + 0.9 * noise3(q * 1.7 + vec3(0.0, -uTime * 0.1, 0.0)));
-    sum += vec3(1.0, 0.86, 0.6) * exp(-far * vec3(0.24, 0.09, 0.06)) * cone * uLamp.w * thick * 0.085 / (0.35 + far * 0.34) * exp(-t * uMurk);
+    sum += vec3(1.0, 0.86, 0.6) * exp(-far * vec3(0.24, 0.09, 0.06)) * cone * uLamp.w * thick * 0.019 / (0.35 + far * 0.34) * exp(-t * uMurk);
   }
   gl_FragColor = vec4(sum * (1.0 - 0.9 * calmOn(at * vec2(textureSize(uNear, 0)) * 2.0)), 1.0);
 }`;

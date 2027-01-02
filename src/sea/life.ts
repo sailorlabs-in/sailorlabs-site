@@ -9,7 +9,6 @@ import {
   InstancedBufferGeometry,
   Mesh,
   PlaneGeometry,
-  Vector2,
   Vector3,
   Vector4,
   type IUniform,
@@ -27,16 +26,16 @@ import {
   jellyFragment,
   jellyVertex,
   LEAP,
-  plantVertex,
   WHALE,
 } from './life-shaders';
 import { barycentric } from './bary';
 import { type Box, type Leap, leapAt } from './open-water';
-import { DEN, SAND, seabed } from './sand';
+import { createGarden, createShade, HOST, plantReef, type Root, type Shade } from './garden';
+import { SAND, seabed } from './sand';
 import { type Ball, createShy, keepApart, keepOut, type School, type Wall } from './shy';
 import { HIDE, type Hide, rounded } from './skins';
 import type { Pose } from './journey';
-import { type Home, HOMES, placeOf, STOPS } from './stops';
+import { type Home, HOMES, placeOf, posesFor, STOPS } from './stops';
 
 type Uniforms = Record<string, IUniform>;
 
@@ -103,44 +102,20 @@ export function crowd(shape: Float32Array, count: number, name: string, place: (
 }
 
 /** The sheet of sand, rolling the way `seabed()` says. */
-export function createFloor(shared: Uniforms) {
+export function createFloor(shared: Uniforms, shade: Shade) {
   const ground = new PlaneGeometry(SAND.wide, SAND.deep, SAND.across, SAND.back).rotateX(-Math.PI / 2).translate(0, 0, SAND.z);
   const heights = ground.getAttribute('position');
   for (let i = 0; i < heights.count; i++) heights.setY(i, seabed(heights.getX(i), heights.getZ(i)));
   ground.computeVertexNormals();
-  const floor = new Mesh(ground as BufferGeometry, new ShaderMaterial({ vertexShader: bedVertex, fragmentShader: bedFragment, uniforms: { ...shared, uHide: { value: new Vector4() } } }));
+  const floor = new Mesh(ground as BufferGeometry, new ShaderMaterial({ vertexShader: bedVertex, fragmentShader: bedFragment, uniforms: { ...shared, ...shade.uniforms, uHide: { value: new Vector4() } } }));
   floor.frustumCulled = false;
   // Nearest first: whatever stands in front of the sand hides it, and hidden sand costs nothing.
   floor.renderOrder = 0.5;
   return floor;
 }
 
-/** Plants, rocks and the like, each at [x, y, z, size]. */
-export function createPlants(shape: Float32Array, count: number, place: (i: number) => number[], sway: [number, number], skin: string[], shared: Uniforms) {
-  const mesh = new Mesh(
-    crowd(shape, count, 'root', place, skin),
-    new ShaderMaterial({
-      vertexShader: plantVertex,
-      fragmentShader: animalFragment,
-      side: DoubleSide,
-      uniforms: {
-        ...shared,
-        uSway: { value: new Vector2(...sway) },
-        uInk: { value: new Color('#ffffff') },
-        uMark: { value: new Vector4() },
-        uGaze: { value: new Vector3() },
-        uThin: { value: sway[0] ? 0.7 : 0.12 },
-        uHide: { value: new Vector4(HIDE.growth, 3, 0.8, 0.12) },
-      },
-    }),
-  );
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 0.2;
-  return mesh;
-}
-
 /** Everything alive: what's in the sky, at the surface, at each depth and on the seabed. */
-export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
+export function createLife(scene: Scene, shared: Uniforms, small: boolean, garden = createGarden(shared, [0.3, 0.3]), shade = createShade()) {
   const many = (n: number) => Math.round(n * (small ? 0.55 : 1));
 
   /** Whose home is whose, in the order they're made: swimmers first, then jellyfish. */
@@ -210,6 +185,11 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
     animals({ name: 'Dolphins', shape: shapes.dolphin(), move: WHALE, count: 4, spread: [1.8, 1, 1.6], at: HOMES.dolphins, circle: [5.6, 0.25, 3], swim: [0.8, 3.2, 0.16], skin: ['#7fa6d6', '#92b6e2', '#6f97c9'], mark: [0, 0, 0.85, 0], gaze: [1.0, 0.02, 0.03], hide: [HIDE.smooth, 4, 0.4, 0.8] }),
   ];
 
+  // They never leave the anemone they were born near.
+  const residents = [
+    animals({ name: 'Clownfish', shape: shapes.reefFish(), move: FISH, count: 5, spread: [0.16, 0.1, 0.14], at: [HOST.x, seabed(HOST.x, HOST.z) + 0.44 * HOST.size + 0.12, HOST.z + 0.1], circle: [0.5, 0.55, 0.3], swim: [0.125, 9, 0.2], skin: ['#ff6a1f', '#ff7a2f'], ink: '#ffffff', mark: [6.2, 0.95, 0, 0], gaze: eye }),
+  ];
+
   const jellies = [
     { at: HOMES.jellies, count: many(9), spread: [4.6, 2.6, 2.6], size: 0.75, skin: ['#ff9ad0', '#9fd0ff', '#c9a6ff'] },
     { at: HOMES.deepJellies, count: many(7), spread: [5, 2.6, 4], size: 0.6, skin: ['#7dffe6', '#8fc7ff'] },
@@ -237,7 +217,7 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
   });
 
   // Fish dart from the pointer. The rest are too big to care, but everybody makes room for everybody else.
-  const shoals = [...sky, ...water, ...jellies].map((mesh) => {
+  const shoals = [...sky, ...water, ...jellies, ...residents].map((mesh) => {
     const jelly = 'uSize' in mesh.material.uniforms;
     const size = jelly ? (mesh.material.uniforms.uSize.value as number) : (mesh.material.uniforms.uSwim.value as Vector3).x;
     mesh.geometry.computeBoundingBox();
@@ -261,53 +241,24 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
   });
 
   // The seabed and what grows on it.
-  const floor = createFloor(shared);
+  const floor = createFloor(shared, shade);
   scene.add(floor);
 
-  /** Where everything stands so far, so nothing grows up through anything else. The octopus was here first. */
-  const stood = [{ x: DEN.x, z: DEN.z, r: DEN.room }];
-  /** The first free spot out of many, or failing that the roomiest. */
-  const freeSpot = (where: (i: number, loose: number) => [number, number], i: number, r: number) => {
-    let best = { x: 0, z: 0, r };
-    let most = -Infinity;
-    for (let go = 0; go < 60 && most < 0; go++) {
-      const [x, z] = where(i, 1 + go / 40);
-      const room = Math.min(...stood.map((s) => Math.hypot(x - s.x, z - s.z) - s.r - r));
-      if (room > most) [best, most] = [{ x, z, r }, room];
-    }
-    stood.push(best);
-    return best;
-  };
-  const rooted = (shape: Float32Array, count: number, size: [number, number], sway: [number, number], skin: string[], foot: number, where: (i: number, loose: number) => [number, number]) => {
-    const mesh = createPlants(shape, count, (i) => {
-      const big = size[0] + Math.random() * (size[1] - size[0]);
-      const { x, z } = freeSpot(where, i, foot * big);
-      return [x, seabed(x, z), z, big];
-    }, sway, skin, shared);
-    scene.add(mesh);
-    return mesh;
-  };
-  // Life on a reef clumps together, with bare sand between.
-  const reefs = [[-7, 1], [-2.5, -3], [3, 0], [7.5, 2], [0.5, -9], [10, -6], [-11, -6]];
-  const onReef = (i: number, far: number): [number, number] => {
-    const [x, z] = reefs[i % reefs.length];
-    return [x + loose() * 2.6 * far, Math.max(-11, z + loose() * 2.3 * far)];
-  };
-  const onSand = (): [number, number] => [loose() * 13, 4 - Math.random() * 13];
-  // `foot` is how wide each one stands, as a share of its height.
-  const plants = [
-    // Kept in front of the city, which starts at -12.8.
-    rooted(shapes.kelp(), many(38), [11, 20], [0.09, 0.7], ['#3c9c78', '#55b88c', '#2b7f66'], 0.045, (i, far) => [(i % 2 ? 1 : -1) * (8.5 + Math.random() * 9 * far), -3 - Math.random() ** 0.7 * 8.6]),
-    rooted(shapes.rock(), many(16), [0.7, 1.9], [0, 0], ['#5673a3', '#48638f'], 0.85, onReef),
-    rooted(shapes.coral(7), many(16), [1.2, 2.5], [0, 0], ['#ff7f6b', '#f59ac1', '#ffb45c'], 0.4, onReef),
-    rooted(shapes.coral(23), many(12), [0.9, 1.9], [0, 0], ['#c9a6ff', '#ffd23f', '#ff8fa8'], 0.4, onReef),
-    rooted(shapes.sponge(), many(11), [0.9, 1.8], [0, 0], ['#ffc94d', '#b58cff', '#ff9f6b'], 0.55, onReef),
-    rooted(shapes.anemone(), many(14), [0.8, 1.5], [0.22, 1.5], ['#7de0d0', '#ff9ab0', '#d9f5a8'], 0.65, onReef),
-    rooted(shapes.starfish(), many(9), [0.5, 0.9], [0, 0], ['#ff8f3d', '#ff6f61', '#ffd23f'], 0.6, onSand),
-    rooted(shapes.crab(), many(5), [0.6, 0.9], [0, 0], ['#ff6a3d', '#e8553a'], 1, onSand),
-  ];
-  const kelp = plants[0].geometry.getAttribute('root');
-  const kelpRoots = Float32Array.from(kelp.array);
+  const reef = plantReef(garden.share);
+  shade.add(reef.feet);
+  // Kelp stands at both sides, in front of the city, which starts at -12.8.
+  const forest = Array.from({ length: Math.round(38 * garden.share) }, (_, i): Root => {
+    const [x, z] = [(i % 2 ? 1 : -1) * (8.5 + Math.random() * 9), -3 - Math.random() ** 0.7 * 8.6];
+    return { at: [x, seabed(x, z), z], size: 11 + Math.random() * 9 };
+  });
+  const kelp = [garden.plant('kelpA', forest.filter((_, i) => i % 4 < 2)), garden.plant('kelpB', forest.filter((_, i) => i % 4 > 1))].map((mesh) => {
+    const root = mesh.geometry.getAttribute('root');
+    // It's moved about to suit the screen, so its ball can't be trusted.
+    mesh.frustumCulled = false;
+    return { mesh, root, home: Float32Array.from(root.array) };
+  });
+  const growth = garden.bed(reef.bed, [posesFor(small, 1.6)[STOPS.indexOf('projects')], posesFor(small, 1.6)[STOPS.indexOf('questions')]]);
+  scene.add(...kelp.map((k) => k.mesh), ...growth);
 
   /** Everything that lives by a stop, with the middle of its circle. */
   const settled = [...water, ...jellies].map((mesh, i) => ({
@@ -317,13 +268,13 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
     stop: STOPS.indexOf(homes[i].by),
     school: shoals[sky.length + i].school,
   }));
-  const all = [...sky, ...water, ...jellies, floor, ...plants];
+  const all = [...sky, ...water, ...jellies, ...residents, floor];
 
   /** The jump the dolphins are at, and where it is. */
   let leaps = NaN;
   let leap: Leap | null = null;
 
-  const heads = [...sky, ...water, ...jellies].reduce((sum, m) => sum + m.geometry.instanceCount, 0);
+  const heads = [...sky, ...water, ...jellies, ...residents].reduce((sum, m) => sum + m.geometry.instanceCount, 0);
 
   return {
     all,
@@ -331,7 +282,7 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
     /** Every school in sight: its name, and the middle of it. The same sums the shader does. */
     schools(time: number) {
       const found: { name: string; x: number; y: number; z: number }[] = [];
-      for (const m of [...sky, ...water, ...jellies]) {
+      for (const m of [...sky, ...water, ...jellies, ...residents]) {
         if (!m.visible) continue;
         const { x, y, z } = m.material.uniforms.uCentre.value as Vector3;
         const circle = m.material.uniforms.uCircle?.value as Vector3 | undefined;
@@ -412,20 +363,22 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
         const [across, back, bob] = circle ? [circle.x, circle.z, 0.5] : [1.4, 0, 1.3];
         return { x, z, wide: across + most[0] + flat + 0.4, deep: back + most[2] + flat + 0.4, low: y - most[1] - bob - tall - 0.4, high: y + most[1] + bob + tall + 0.4 };
       });
-      for (let i = 0; i < kelp.count; i++) {
-        let [x, , z, tall] = kelpRoots.subarray(i * 4, i * 4 + 4);
-        const leaves = tall * 0.14;
-        // Only sideways, because the city is right behind.
-        for (let go = 0; go < 3; go++) {
-          for (const r of ranges) {
-            if (seabed(x, z) + tall < r.low) continue;
-            const half = Math.sqrt(Math.max(0, 1 - ((z - r.z) / (r.deep + leaves)) ** 2)) * (r.wide + leaves);
-            if (Math.abs(x - r.x) < half) x = r.x + (x < 0 ? -half : half);
+      for (const { root, home } of kelp) {
+        for (let i = 0; i < root.count; i++) {
+          let [x, , z, tall] = home.subarray(i * 4, i * 4 + 4);
+          const leaves = tall * 0.09;
+          // Only sideways, because the city is right behind.
+          for (let go = 0; go < 3; go++) {
+            for (const r of ranges) {
+              if (seabed(x, z) + tall < r.low) continue;
+              const half = Math.sqrt(Math.max(0, 1 - ((z - r.z) / (r.deep + leaves)) ** 2)) * (r.wide + leaves);
+              if (Math.abs(x - r.x) < half) x = r.x + (x < 0 ? -half : half);
+            }
           }
+          root.setXYZW(i, x, seabed(Math.max(-44, Math.min(44, x)), z), z, tall);
         }
-        kelp.setXYZW(i, x, seabed(Math.max(-44, Math.min(44, x)), z), z, tall);
+        root.needsUpdate = true;
       }
-      kelp.needsUpdate = true;
       return ranges;
     },
     /** Only what could be in sight is drawn. */
@@ -434,7 +387,9 @@ export function createLife(scene: Scene, shared: Uniforms, small: boolean) {
       // Those on the way up would swim right through the stops on the way down, so they wait their turn.
       for (const s of settled) s.mesh.visible = eyeY < 0.5 && Math.abs(s.centre.y - eyeY) < 12 && (s.home.by !== 'message' || route > s.stop - 0.8);
       floor.visible = eyeY < -28;
-      plants.forEach((m, i) => (m.visible = eyeY < (i ? -31 : -16)));
+      for (const { mesh } of kelp) mesh.visible = eyeY < -16;
+      for (const mesh of growth) mesh.visible = eyeY < -31;
+      for (const mesh of residents) mesh.visible = eyeY < -38;
     },
     /** Sends the dolphins somewhere else between two jumps, while all of them are under water. */
     roam(time: number, portrait: boolean, aspect: number, eye: Pose, boats: readonly { x: number; z: number }[], words: () => readonly Box[]) {

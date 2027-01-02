@@ -375,6 +375,7 @@ export function createPilot() {
       made.blueprint(choices.blueprint);
       made.setStill(choices.still);
       show('on');
+      performance.mark('sea:up');
       made.start();
       loading.finish('ready');
     }

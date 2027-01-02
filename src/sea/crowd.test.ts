@@ -24,7 +24,7 @@ function setting(route: number, portrait: boolean, aspect: number) {
     return new Vector3(x * high * aspect, y * high, -away).applyMatrix4(camera.matrixWorld);
   };
   const seat = seatAt(route, portrait);
-  const balls: Ball[] = [{ ...at(seat.x, seat.y, 3.1), r: 0.55 }];
+  const balls: Ball[] = [{ ...at(seat.x, seat.y, seat.away), r: 0.16 + (1.37 * seat.size * seat.away) / 5 }];
   const stop = Math.round(route);
   const walls: Wall[] = [];
   if (stop >= FIRST && stop < FIRST + PRODUCTS.length) {

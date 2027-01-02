@@ -174,37 +174,6 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-/** Anything rooted to the seabed. Tips sway, feet don't. */
-export const plantVertex = /* glsl */ `
-attribute vec3 bary;
-attribute vec4 root; // where it stands, and its size
-attribute vec3 tint;
-uniform float uTime;
-uniform vec2 uSway; // how far, how fast
-varying vec3 vWorld;
-varying vec3 vBary;
-varying vec3 vTint;
-varying vec3 vBody;
-varying vec3 vNormal;
-void main() {
-  float turn = root.x * 7.3 + root.z * 3.1;
-  vec3 p = position;
-  mat2 spin = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
-  p.xz = spin * p.xz;
-  p *= root.w;
-  vNormal = normal;
-  vNormal.xz = spin * vNormal.xz;
-  float high = max(position.y, 0.0);
-  float push = sin(uTime * uSway.y + root.x + root.z * 0.6 - high * 3.5) * 0.7 + sin(uTime * uSway.y * 0.43 + root.z) * 0.6;
-  p.x += push * high * high * uSway.x * root.w;
-  p.z += push * high * uSway.x * root.w * 0.3;
-  vWorld = root.xyz + p;
-  vBary = bary;
-  vTint = tint * (0.55 + 0.45 * smoothstep(-0.1, 0.8, position.y));
-  vBody = position;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
-}`;
-
 export const bedVertex = /* glsl */ `
 varying vec3 vWorld;
 varying vec3 vNormal;
@@ -217,12 +186,15 @@ void main() {
 export const bedFragment = /* glsl */ `
 varying vec3 vWorld;
 varying vec3 vNormal;
+uniform sampler2D uFeet; // how much light gets down between what stands on the sand
+uniform vec4 uFeetAt;
 ${LIGHT}
 ${skins}
 void main() {
   vec3 look = vWorld - uEye;
   float dist = length(look);
   vec2 p = vWorld.xz;
+  float open = texture2D(uFeet, (p - uFeetAt.xy) * uFeetAt.zw).r;
   float pixel = length(fwidth(p));
   // Ripples the current has laid down, in bands that fork and join.
   float bend = noise(p * 0.32) * 5.0 + noise(p * 1.1 + 9.0) * 1.3;
@@ -231,15 +203,18 @@ void main() {
   float near = 1.0 - smoothstep(0.012, 0.07, pixel);
   float far = 1.0 - smoothstep(0.1, 0.5, pixel);
   float grain = noise(p * 26.0) * 0.6 + noise(p * 61.0) * 0.4;
-  float drift = noise(p * 0.45 + 3.0) * 0.6 + noise(p * 1.7) * 0.4;
+  float drift = noise(p * 0.45 + 3.0) * 0.6 + grain * 0.4;
   vec3 sand = mix(vec3(0.5, 0.40, 0.27), vec3(0.86, 0.75, 0.55), smoothstep(0.15, 0.85, drift * 0.55 + ridge * 0.45));
+  #ifndef PLAIN
   // Broken shell, darker grit that gathers in the troughs, and a film of algae here and there.
   sand = mix(sand, vec3(0.30, 0.25, 0.20), smoothstep(0.62, 0.86, noise(p * 7.0 + 31.0)) * (1.0 - ridge) * 0.55 * far);
   sand = mix(sand, vec3(0.93, 0.89, 0.8), smoothstep(0.84, 0.9, noise(p * 19.0 + 77.0)) * near * 0.8);
   sand = mix(sand, vec3(0.44, 0.45, 0.24), smoothstep(0.55, 0.85, noise(p * 0.6 + 90.0)) * 0.35);
-  sand = gouache(sand * (1.0 + (grain - 0.5) * 0.34 * near), vec3(p.x, 0.0, p.y), 1.3);
+  sand = gouache(sand, vec3(p.x, 0.0, p.y), 1.3);
+  #endif
+  sand *= 1.0 + (grain - 0.5) * 0.34 * near;
   vec3 n = embossed(normalize(vNormal), vWorld, ridge * 0.1 * far + grain * 0.014 * near, 1.0);
-  vec3 c = lit(sand, n, 0.55 + 0.45 * ridge, 0.0, vWorld);
+  vec3 c = lit(sand * (0.35 + 0.65 * open), n, (0.55 + 0.45 * ridge) * open, 0.0, vWorld);
   gl_FragColor = sea(c, vWorld, max(ruled(vWorld.y, 0.12), 0.3 * max(ruled(p.x, 2.0), ruled(p.y, 2.0))));
   #include <colorspace_fragment>
 }`;

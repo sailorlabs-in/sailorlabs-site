@@ -18,7 +18,9 @@ const each = <T>(n: number, make: (i: number) => T) => Array.from({ length: n },
 
 /** Colours it changes to, one for each question: all of them colours a real one wears. They do it in less than a second. */
 const MOODS = ['#d98a4a', '#7f9c84', '#d9b876', '#9c7a9c', '#c9838a', '#8fa3b5'];
-const RESTING = '#b8553c';
+/** At rest it's the colour of the sand it sits on. Looked at too closely, it goes red. */
+const RESTING = '#c98d52';
+const ALARMED = new Color('#b93a26');
 const BELLY = '#ecd3bd';
 /** How far round it sits, in radians. */
 const FACING = -0.6;
@@ -253,6 +255,7 @@ export function createOctopus(scene: Scene, shared: Record<string, IUniform>, de
   const raise = made.raise.map((clip) => mixer.clipAction(clip));
   const letting = new Set<AnimationAction>();
   const wanted = new Color(RESTING);
+  const shown = new Color();
   mood.copy(wanted);
   let asked = -1;
   let settled = false;
@@ -300,7 +303,8 @@ export function createOctopus(scene: Scene, shared: Record<string, IUniform>, de
       letting.delete(flinch);
       over(flinch, true, 0.08);
     },
-    step(dt: number, look: { x: number; y: number }) {
+    /** `alarm` is how closely somebody is looking at it, from 0 to 1. */
+    step(dt: number, look: { x: number; y: number }, alarm = 0) {
       letGo(flinch, 0.3, letting);
       // The mixer leaves alone whatever hasn't changed, so last time's settling is undone first.
       for (const { bone: link, posed } of arms.flat()) if (settled) link.quaternion.copy(posed);
@@ -308,7 +312,8 @@ export function createOctopus(scene: Scene, shared: Record<string, IUniform>, de
       for (const { bone: link, posed } of arms.flat()) posed.copy(link.quaternion);
       settled = true;
       settle();
-      mood.lerp(wanted, dt === 0 ? 1 : 1 - exp(-7 * dt));
+      shown.copy(wanted).lerp(ALARMED, asked < 0 ? max(0, min(1, flinch.isRunning() ? 1 : alarm)) : 0);
+      mood.lerp(shown, dt === 0 ? 1 : 1 - exp(-3.5 * dt));
       // Keeps an eye on you.
       bone('head').rotation.set(-look.y * 0.12, look.x * 0.3, 0);
     },

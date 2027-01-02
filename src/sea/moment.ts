@@ -44,6 +44,8 @@ export function createShared(camera: PerspectiveCamera) {
     uLamp: { value: new Vector4(0, 0, 0, 0) },
     uLampWay: { value: new Vector3(0, 0, -1) },
     uSpark: { value: new Vector4(0, 0, 0, 0) },
+    /** Which way the pointer looks, and how much that matters to whoever is shy. */
+    uScare: { value: new Vector4(0, 0, -1, 0) },
     /** Which way the city is, and what of its light gets this far. */
     uCityWay: { value: new Vector3(0, 0, -1) },
     uCityShine: colour(),

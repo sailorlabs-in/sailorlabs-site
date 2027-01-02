@@ -1,12 +1,13 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, Mesh, type PerspectiveCamera, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, type Texture, Vector2, Vector3, Vector4 } from 'three';
 import { assemble } from './charms';
 import * as shapes from './creatures';
-import { createPlants, crowd, type Range } from './life';
+import { type Garden, plantPatch, type Root, type Shade } from './garden';
+import { crowd, type Range } from './life';
 import { animalFragment, animalVertex, FISH, FLAP } from './life-shaders';
 import type { Moment, Shared } from './moment';
 import { PARTS, type PartKind, SCREEN } from './parts';
 import type { Spot } from './places';
-import { BED, seabed } from './sand';
+import { seabed } from './sand';
 import { LIGHT } from './kit';
 import { HIDE } from './skins';
 import type { StopName } from './stops';
@@ -166,7 +167,7 @@ interface Built {
 }
 
 /** The projects taken apart, each in its own place in the sea. One is built the first time somebody heads for it. */
-export function createModels(scene: Scene, camera: PerspectiveCamera, shared: Shared, now: Moment, models: readonly Model[], small: boolean, print: (url: string) => Promise<Texture>, changed: () => void) {
+export function createModels(scene: Scene, camera: PerspectiveCamera, shared: Shared, now: Moment, models: readonly Model[], small: boolean, ground: { garden: Garden; shade: Shade }, print: (url: string) => Promise<Texture>, changed: () => void) {
   const built = new Map<string, Built>();
   let spots: ReadonlyMap<string, Spot> = new Map();
   const bare = pipeGeometry();
@@ -184,21 +185,15 @@ export function createModels(scene: Scene, camera: PerspectiveCamera, shared: Sh
   const turned = { yaw: 0, pitch: 0, held: false };
   const [from, to, bend, seen] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 
-  /** A little garden round a patch of sand, and clear ground under the model. */
+  /** A little reef round a patch of sand, and clear ground under the model. */
   function garden({ x: cx, z: cz }: Spot) {
-    const many = (n: number) => Math.round(n * (small ? 0.6 : 1));
-    const ring = (i: number, near: number, far: number, size: number) => {
-      const a = i * 2.399963 + 0.6;
-      const r = near + (far - near) * ((i * 0.618) % 1);
-      const [x, z] = [cx + Math.cos(a) * r * 1.25, cz - Math.abs(Math.sin(a)) * r + 1.5];
-      return [x, seabed(x, z), z, size * (0.75 + 0.5 * ((i * 0.37) % 1))];
-    };
-    return [
-      createPlants(shapes.kelp(), many(18), (i) => [cx + (i % 2 ? 1 : -1) * (9 + ((i * 0.618) % 1) * 9), BED - 0.4, cz - 6 - ((i * 0.37) % 1) * 9, 9 + ((i * 0.77) % 1) * 7], [0.09, 0.7], ['#3c9c78', '#55b88c', '#2b7f66'], shared),
-      createPlants(shapes.rock(), many(9), (i) => ring(i, 6, 13, 1.5), [0, 0], ['#5673a3', '#48638f'], shared),
-      createPlants(shapes.coral(7), many(9), (i) => ring(i + 0.45, 5, 11, 1.9), [0, 0], ['#ff7f6b', '#f59ac1', '#ffb45c'], shared),
-      createPlants(shapes.anemone(), many(7), (i) => ring(i + 0.8, 4.5, 9, 1), [0.22, 1.5], ['#7de0d0', '#ff9ab0', '#d9f5a8'], shared),
-    ];
+    const { bed, feet } = plantPatch(cx, cz, ground.garden.share);
+    ground.shade.add(feet);
+    const kelp = Array.from({ length: small ? 10 : 18 }, (_, i): Root => {
+      const [x, z] = [cx + (i % 2 ? 1 : -1) * (9 + ((i * 0.618) % 1) * 9), cz - 6 - ((i * 0.37) % 1) * 9];
+      return { at: [x, seabed(x, z) - 0.1, z], size: 9 + ((i * 0.77) % 1) * 7 };
+    });
+    return [ground.garden.plant('kelpA', kelp), ...ground.garden.bed(bed, [{ x: cx, z: cz + 11 }])];
   }
 
   /** Those who swim past behind the model. */
@@ -299,6 +294,11 @@ export function createModels(scene: Scene, camera: PerspectiveCamera, shared: Sh
       for (const b of built.values()) b.spot = spots.get(b.model.id) ?? b.spot;
     },
     has: (id: string) => models.some((m) => m.id === id),
+    /** Where it stands, if it's on the seabed. */
+    landed(id: string) {
+      const spot = spots.get(id);
+      return spot?.landed ? spot : null;
+    },
     stopOf: (id: string) => models.find((m) => m.id === id)?.stop,
     /** Builds one before it's needed. */
     ready: (id: string) => void build(id),

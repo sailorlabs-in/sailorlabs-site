@@ -32,6 +32,12 @@ export interface Seat {
   x: number;
   y: number;
   size: number;
+  /** How many metres off. */
+  away?: number;
+  /** How far its bow is turned out of the picture: 0 is straight at you, and past 1.57 it looks away. */
+  bow?: number;
+  /** Which side of the picture its bow points to. Towards the middle, unless it says otherwise. */
+  heads?: 1 | -1;
 }
 
 /**
@@ -47,7 +53,7 @@ const SEATS: Record<StopName, Seat> = {
   relayflow: { x: -0.2, y: -0.62, size: 0.46 },
   cybercitylight: { x: 0.05, y: -0.62, size: 0.46 },
   projects: { x: 0.4, y: 0.3, size: 0.46 },
-  questions: { x: 0.74, y: 0.24, size: 0.46 },
+  questions: { x: 0.6, y: 0.34, size: 0.46 },
   message: { x: 0.02, y: -0.74, size: 0.4 },
   contact: { x: 0.1, y: -0.2, size: 0.46 },
 };
@@ -56,6 +62,10 @@ const SEATS: Record<StopName, Seat> = {
 const [LONG, TALL] = [2.7, 2.6];
 /** How near the submarine keeps. The sheets hang six metres off, and swing out nearly two as they turn, so this is clear of them. */
 export const NEARBY = 3.1;
+/** Its usual three-quarter view. */
+const BOW = 1.04;
+/** Where nothing hangs in the way it goes right up to the coral and looks it over. */
+const STATION: Partial<Record<StopName, Pick<Seat, 'away' | 'bow' | 'heads'>>> = { projects: { away: 5.6, bow: 1.7, heads: 1 }, questions: { away: 6.4, bow: 1.5 } };
 
 /** The seat that fills a space on the page, given in pixels. Without a space worth having, it waits out of sight. */
 export function seatIn(room: { left: number; top: number; width: number; height: number } | null, width: number, height: number, side: number): Seat {
@@ -71,18 +81,20 @@ export function seatIn(room: { left: number; top: number; width: number; height:
 }
 
 /** Where it is along the route: one unbroken curve, so it leaves and arrives as gently as the camera does. */
-export function seatAt(route: number, portrait: boolean, seats: Partial<Record<StopName, Seat>> = {}): Seat {
+export function seatAt(route: number, portrait: boolean, seats: Partial<Record<StopName, Seat>> = {}): Seat & { away: number; bow: number } {
   const from = Math.min(STOPS.length - 2, Math.max(0, Math.floor(route)));
   const s = Math.min(1, Math.max(0, route - from));
   // A phone has no room for it beside the words, so it only passes by on the way.
   if (portrait) {
     const by = Math.sin(Math.PI * s) ** 2;
-    return { x: 2.7 - 2.28 * by, y: 0.4 - 0.45 * by, size: 0.34 };
+    // By the octopus it waits just out of the picture, high up, and only its light comes in.
+    const reef = Math.cos(Math.PI * Math.min(0.5, Math.abs(route - STOPS.indexOf('questions')))) ** 2;
+    return { x: 2.7 - 2.28 * by - 0.9 * reef, y: 0.4 - 0.45 * by + 0.8 * reef, size: 0.34, away: NEARBY + 5 * reef, bow: BOW };
   }
-  const seat = (i: number) => seats[STOPS[i]] ?? SEATS[STOPS[i]];
+  const seat = (i: number) => ({ away: NEARBY, bow: BOW, ...(seats[STOPS[i]] ?? SEATS[STOPS[i]]), ...STATION[STOPS[i]] });
   const [a, b] = [seat(from), seat(from + 1)];
   const k = s * s * (3 - 2 * s);
-  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, size: a.size + (b.size - a.size) * k };
+  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, size: a.size + (b.size - a.size) * k, away: a.away + (b.away - a.away) * k, bow: a.bow + (b.bow - a.bow) * k, heads: (k < 0.5 ? a : b).heads };
 }
 
 export interface Home {
