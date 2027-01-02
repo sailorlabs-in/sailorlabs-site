@@ -22,6 +22,27 @@ What this is: the rebuild asked for on 2 January 2027, on the branch `deeper-sea
    model waits 34 m past its sheet; smaller works stand on the sand. A trip takes 1.6 to 2.3 s, and its words are in at about 1.05 s. `scene.ts` is split into moment, surface,
    held, specks, models, places, trip and quality. A lost graphics card comes back. `study.ts` and `Stage.tsx` are gone.
 
+3. **Light.** Every shader ends with `sea()` in `src/sea/kit.ts`: one light, one water that takes red first, one brush (`gouache`). `finish.ts` adds shade between near things, light
+   standing in the water, a little glow and paper grain, on strong cards only. `quality.ts` chooses `plain` or `rich` (`?detail=` asks for one). The water keeps calm round the words.
+
+4. **The reef under the lamp.** Coral, kelp, anemones and the rest grow by rules in a worker (`clay.ts`, `grown.ts`, `grower.ts`), thirty shapes at two levels of detail, and
+   `garden.ts` plants them with one material. What stands on the sand shades it. The submarine hangs over the reef, and its lamp goes from one thing to the next, or follows the
+   pointer. The octopus is the colour of its sand and flushes red when looked at. Clownfish live in an anemone.
+
+### Measured after step 4, at 1440 x 900
+
+| | RTX 3060, `rich` | UHD 770, `plain` |
+| :-- | :-- | :-- |
+| Sea is up, first visit / again | 2.2 s / 1.3 s | 2.7 s / 1.3 s |
+| Smaller works | 120 fps (the screen's limit), 2.8 ms a frame, 1.5M triangles | 60, 12.1 ms, 425k |
+| Questions | 120 fps, 3.0 ms, 1.5M | 60, 11.4 ms, 426k |
+
+### Animals and plants replaced
+
+- The crabs and orange starfish of no known kind are gone. Blue sea stars (Linckia), which live all over the Indo-Pacific, took their place.
+- Coral with no name became staghorn, table, brain and leaf coral, sea fans, soft coral, feather stars, giant clams and Christmas tree worms, all from the Indo-Pacific.
+- The kelp is now giant kelp, which in that ocean grows only in the cool south, off Australia and New Zealand. It would not stand beside a warm reef. It stays because the brief asks for it.
+
 ## What the forest does that the sea did not
 
 - Distance by tone: near things dark and sharp, far ones pale and soft, in five or six planes. The sea had one blue from front to back.
@@ -32,7 +53,7 @@ What this is: the rebuild asked for on 2 January 2027, on the branch `deeper-sea
 
 ## Left
 
-3. Light. 4. The reef under the lamp. 5. The first screen and going under. 6. Every other stop, then the project pages. 7. Sound, the message, the night. 8. Speed, phones, fallbacks, docs.
+5. The first screen and going under. 6. Every other stop, then the project pages. 7. Sound, the message, the night. 8. Speed, phones, fallbacks, docs.
 
 Small things noticed on the way: jellyfish of the dive swim in front of the model on a phone (`/projects/vibemessage`), and through the camera on trips. The model vanishes
 behind its sheet at the end of a trip home, where the water should hide it. `docs/architecture.md` and `docs/recipes.md` still describe the old `Stage.tsx`.
@@ -44,4 +65,5 @@ behind its sheet at the end of a trip home, where the water should hide it. `doc
 - `node scripts/stops.ts <folder> 1440x900 .` takes a picture of every stop (`.` is the dive, `projects/vibemessage` a project's page).
 - `node scripts/walk.ts [390x844]` follows every link and proves that it is one sea. 45 seconds.
 - `node scripts/modes.ts` tries every fallback. 20 seconds.
+- `node scripts/speed.ts 1440x900 .` measures loading and frame rates, and `node scripts/weigh.ts 1440x900 .#questions` what each part of a picture costs. `GPU=low` uses the built-in chip.
 - `node scripts/sheet.ts <out.jpg> <columns> <width> <pictures>` lays them side by side.
