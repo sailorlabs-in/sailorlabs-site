@@ -686,6 +686,11 @@ export function createSea(canvas: HTMLCanvasElement, options: Options) {
       near.sort((a, b) => a.distance - b.distance);
       return { depth: Math.max(0, -y), near, under: water === 'under' };
     },
+    /** What there is to hear from here. */
+    heard() {
+      const near = submarine.parts[0].visible ? 1 / (1 + (submarine.at.distanceTo(camera.position) / 9) ** 2) : 0;
+      return { high: view.y, night: now.night, working: submarine.work(), near, whale: passing ? Math.max(0, 1 - passing.distanceTo(camera.position) / 22) : 0 };
+    },
     stats() {
       const { render, programs, memory } = renderer.info;
       return { triangles: render.triangles, calls: render.calls, programs: programs?.length ?? 0, geometries: memory.geometries, textures: memory.textures, fps: now.still ? 0 : sharpness.fps, density: sharpness.density, width: canvas.width, height: canvas.height, animals: life.heads + shore.heads + 1, towers: city.towers };

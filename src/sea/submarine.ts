@@ -292,6 +292,8 @@ export function createSubmarine(scene: Scene, shared: Record<string, IUniform>) 
     /** Middle of the hull. */
     at,
     /** How much room it needs all round. */
+    /** How hard the propeller is turning, from 0 to 1. */
+    work: () => effort.at,
     reach: () => 0.16 + 1.37 * mesh.scale.x,
     /** Right round its own keel, unless already at it. */
     tumble() {

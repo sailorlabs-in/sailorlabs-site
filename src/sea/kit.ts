@@ -243,7 +243,8 @@ vec3 calmed(vec3 c, vec3 d) { return mix(c, stilled(d), 0.93 * calmHere()); }
 /** Something held up to be seen that has sunk back for now: at 1 it's a shape in the water, at 2 it's gone. Behind the words it's gone too. */
 vec3 sunk(vec3 c, vec3 d, float deep) {
   c = mix(c, waterAt(d) * (0.8 + 0.2 * clamp(deep - 1.0, 0.0, 1.0)), min(deep, 1.0));
-  return mix(c, stilled(d), min(1.0, calmHere() * 1.15));
+  float calm = calmHere();
+  return mix(c, stilled(d), mix(min(1.0, calm * 1.15), 0.93 * calm, clamp(deep - 1.0, 0.0, 1.0)));
 }
 
 /**

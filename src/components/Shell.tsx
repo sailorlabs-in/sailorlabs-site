@@ -76,10 +76,10 @@ export function Shell({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // The deeper you are, the more the water muffles it.
+  // What you hear follows you down: the deeper you are, the more the water muffles it.
   useEffect(() => {
     if (!music) return;
-    const timer = setInterval(() => player.current?.sink((pilot.sea.current?.readings().depth ?? 0) / 42), 300);
+    const timer = setInterval(() => player.current?.follow(pilot.sea.current?.heard() ?? { high: 1, night: false, working: 0, near: 0, whale: 0 }), 100);
     return () => clearInterval(timer);
   }, [music, pilot]);
 

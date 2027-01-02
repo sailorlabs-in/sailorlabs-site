@@ -3,6 +3,7 @@ import { checkLetter, LIMITS, mailto } from './letter';
 import { createLimit } from './limit';
 import { createLoading } from './loading';
 import { PHRASE, SCALE, writePhrase } from './music';
+import { cryOf, songOf } from './surroundings';
 import { createRope } from './rope';
 
 describe('letter', () => {
@@ -65,6 +66,22 @@ it('the rope settles hanging at its length, and never flies apart', () => {
   expect(rope.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
   expect(Math.abs(end.y - 500)).toBeLessThan(30);
   expect(Math.abs(end.x - 50)).toBeLessThan(40);
+});
+
+it('gulls and whales keep to the voices they have', () => {
+  let seed = 11;
+  const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 300; n++) {
+    const [cry, song] = [cryOf(dice), songOf(dice)];
+    for (const [calls, low, high] of [[cry, 500, 1700], [song, 70, 750]] as const)
+      for (const { at, lasts, pitch, force } of calls) {
+        expect(at >= 0 && lasts > 0 && force > 0 && force <= 1).toBe(true);
+        for (const f of pitch) expect(f > low && f < high).toBe(true);
+      }
+    // A whale takes its time, and never talks over itself.
+    for (let i = 1; i < song.length; i++) expect(song[i].at).toBeGreaterThan(song[i - 1].at + song[i - 1].lasts);
+    expect(song.at(-1)!.at).toBeGreaterThan(8);
+  }
 });
 
 it('the music keeps to its scale and its bar, and leaves plenty of silence', () => {
