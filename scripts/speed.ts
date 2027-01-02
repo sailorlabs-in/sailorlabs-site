@@ -10,6 +10,8 @@ const site = process.env.SITE ?? 'http://localhost:3210';
 const detail = process.env.DETAIL ? `?detail=${process.env.DETAIL}` : '';
 const LOADS = Number(process.env.LOADS ?? 1);
 const up = () => document.documentElement.dataset.sea === 'on' && !document.querySelector('.loader');
+/** When the sea was up. The paper boat's landing comes after that, and can be skipped. */
+const ready = () => Math.round(performance.getEntriesByName('sea:up')[0].startTime);
 const browser = await launch();
 try {
   for (const path of paths) {
@@ -23,10 +25,9 @@ try {
         page = await browser.page({ width, height, touch: width < 700 });
       }
       await page.before(`sessionStorage['sailorlabs:seen'] = '1'`);
-      const began = Date.now();
       await page.go(address);
       await page.until(up, 45000);
-      times.push(Date.now() - began);
+      times.push(await page.evaluate(ready));
     }
     console.log(`${where}: up in ${times.join(', ')} ms`);
     const names = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-stop], [data-beat]')].map((el, i) => el.id || String(i)));
