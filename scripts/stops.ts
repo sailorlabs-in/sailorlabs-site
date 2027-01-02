@@ -1,18 +1,19 @@
 // A picture of every stop of a page, once it has settled.
 //   node scripts/stops.ts <folder> <width>x<height> <page[#stop,stop]>...   (the dive is a dot; no slash in front)
-// UP=1 takes them on the way back up as well. TABS says how many tabs share the work. None of this measures speed.
+// DETAIL=plain shows what built-in graphics get. UP=1 takes them on the way back up as well. TABS says how many tabs share the work. None of this measures speed.
 import { launch, sleep } from './browser.ts';
 
 const [folder, size, ...paths] = process.argv.slice(2);
 const [width, height] = size.split('x').map(Number);
 const site = process.env.SITE ?? 'http://localhost:3210';
+const detail = process.env.DETAIL ? `?detail=${process.env.DETAIL}` : '';
 const TABS = Number(process.env.TABS ?? 3);
 const browser = await launch();
 
 const open = async (where: string) => {
   const page = await browser.page({ width, height, touch: width < 700 });
   await page.before(`sessionStorage['sailorlabs:seen'] = '1'`);
-  await page.go(`${site}/${where === '.' ? '' : where}`);
+  await page.go(`${site}/${where === '.' ? '' : where}${detail}`);
   const up = await page.until(() => document.documentElement.dataset.sea !== undefined && !document.querySelector('.loader'), 45000);
   return { page, up };
 };
